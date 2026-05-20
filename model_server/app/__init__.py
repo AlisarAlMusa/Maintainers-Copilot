@@ -1,0 +1,1 @@
+"""Dedicated model inference service."""

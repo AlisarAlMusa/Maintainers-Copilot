@@ -1,0 +1,8 @@
+classification:
+  macro_f1_min: 0.10
+  per_class_f1_min: 0.00
+rag:
+  hit_at_5_min: 0.10
+  mrr_at_10_min: 0.05
+  faithfulness_min: 0.10
+  answer_relevancy_min: 0.10

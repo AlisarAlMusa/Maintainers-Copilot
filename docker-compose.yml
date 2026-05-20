@@ -1,0 +1,207 @@
+services:
+  api:
+    build:
+      context: .
+      dockerfile: backend/Dockerfile
+    env_file:
+      - path: .env
+        required: false
+    ports:
+      - "${API_PORT:-8000}:8000"
+    depends_on:
+      - db
+      - redis
+      - minio
+      - vault
+      - model-server
+      - jaeger
+
+  model-server:
+    build:
+      context: .
+      dockerfile: model_server/Dockerfile
+    env_file:
+      - path: .env
+        required: false
+    ports:
+      - "${MODEL_SERVER_PORT:-8001}:8001"
+    depends_on:
+      - vault
+      - jaeger
+
+  chatbot:
+    build:
+      context: .
+      dockerfile: frontend/streamlit/Dockerfile
+    env_file:
+      - path: .env
+        required: false
+    ports:
+      - "${STREAMLIT_PORT:-8501}:8501"
+    depends_on:
+      - api
+
+  widget:
+    build:
+      context: .
+      dockerfile: frontend/widget/Dockerfile
+    ports:
+      - "${WIDGET_PORT:-8080}:8080"
+
+  host:
+    image: nginx:1.27-alpine
+    ports:
+      - "${HOST_PORT:-8081}:80"
+    volumes:
+      - ./demo/host:/usr/share/nginx/html:ro
+    depends_on:
+      - widget
+
+  migrate:
+    build:
+      context: .
+      dockerfile: backend/Dockerfile
+    env_file:
+      - path: .env
+        required: false
+    command: ["alembic", "-c", "backend/alembic.ini", "upgrade", "head"]
+    depends_on:
+      - db
+
+  db:
+    image: pgvector/pgvector:pg16
+    environment:
+      POSTGRES_DB: "${POSTGRES_DB:-maintainers_copilot}"
+      POSTGRES_USER: "${POSTGRES_USER:-postgres}"
+      POSTGRES_PASSWORD: "${POSTGRES_PASSWORD:-postgres}"
+    ports:
+      - "5432:5432"
+    volumes:
+      - postgres-data:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U $${POSTGRES_USER:-postgres} -d $${POSTGRES_DB:-maintainers_copilot}"]
+      interval: 5s
+      timeout: 5s
+      retries: 10
+
+  postgres-init:
+    image: postgres:16-alpine
+    environment:
+      POSTGRES_DB: "${POSTGRES_DB:-maintainers_copilot}"
+      POSTGRES_USER: "${POSTGRES_USER:-postgres}"
+      POSTGRES_PASSWORD: "${POSTGRES_PASSWORD:-postgres}"
+      PGPASSWORD: "${POSTGRES_PASSWORD:-postgres}"
+      MLFLOW_DB_NAME: "${MLFLOW_DB_NAME:-mlflow}"
+    volumes:
+      - ./scripts/init_mlflow_db.sh:/scripts/init_mlflow_db.sh:ro
+    command: ["sh", "/scripts/init_mlflow_db.sh"]
+    depends_on:
+      db:
+        condition: service_healthy
+    restart: "no"
+
+  redis:
+    image: redis:7-alpine
+    ports:
+      - "6379:6379"
+    volumes:
+      - redis-data:/data
+
+  minio:
+    image: minio/minio:latest
+    command: ["server", "/data", "--console-address", ":9001"]
+    environment:
+      MINIO_ROOT_USER: "${MINIO_ROOT_USER:-minioadmin}"
+      MINIO_ROOT_PASSWORD: "${MINIO_ROOT_PASSWORD:-minioadmin}"
+    ports:
+      - "${MINIO_PORT:-9000}:9000"
+      - "${MINIO_CONSOLE_PORT:-9001}:9001"
+    volumes:
+      - minio-data:/data
+    healthcheck:
+      test: ["CMD-SHELL", "curl -f http://localhost:9000/minio/health/live || exit 1"]
+      interval: 5s
+      timeout: 5s
+      retries: 10
+
+  minio-init:
+    image: minio/mc:latest
+    environment:
+      MINIO_ROOT_USER: "${MINIO_ROOT_USER:-minioadmin}"
+      MINIO_ROOT_PASSWORD: "${MINIO_ROOT_PASSWORD:-minioadmin}"
+      MLFLOW_ARTIFACT_BUCKET: "${MLFLOW_ARTIFACT_BUCKET:-mlflow-artifacts}"
+    entrypoint: ["/bin/sh", "-c"]
+    command:
+      - >
+        until mc alias set local http://minio:9000 "$$MINIO_ROOT_USER" "$$MINIO_ROOT_PASSWORD"; do
+          echo "waiting for minio";
+          sleep 2;
+        done;
+        mc mb -p "local/$$MLFLOW_ARTIFACT_BUCKET" || true;
+        mc anonymous set none "local/$$MLFLOW_ARTIFACT_BUCKET" || true
+    depends_on:
+      - minio
+    restart: "no"
+
+  mlflow:
+    build:
+      context: .
+      dockerfile: docker/mlflow/Dockerfile
+    environment:
+      MLFLOW_BACKEND_STORE_URI: "${MLFLOW_BACKEND_STORE_URI:-postgresql://postgres:postgres@db:5432/mlflow}"
+      MLFLOW_S3_ENDPOINT_URL: "${MLFLOW_S3_ENDPOINT_URL:-http://minio:9000}"
+      MLFLOW_ARTIFACT_BUCKET: "${MLFLOW_ARTIFACT_BUCKET:-mlflow-artifacts}"
+      MLFLOW_SERVER_ALLOWED_HOSTS: "${MLFLOW_SERVER_ALLOWED_HOSTS:-localhost:*,127.0.0.1:*,*.ngrok-free.app,*.ngrok-free.dev,*.ngrok.app}"
+      MLFLOW_SERVER_CORS_ALLOWED_ORIGINS: "${MLFLOW_SERVER_CORS_ALLOWED_ORIGINS:-https://*.ngrok-free.app,https://*.ngrok-free.dev,https://*.ngrok.app,http://localhost:*}"
+      AWS_ACCESS_KEY_ID: "${AWS_ACCESS_KEY_ID:-minioadmin}"
+      AWS_SECRET_ACCESS_KEY: "${AWS_SECRET_ACCESS_KEY:-minioadmin}"
+    command:
+      [
+        "mlflow",
+        "server",
+        "--backend-store-uri",
+        "${MLFLOW_BACKEND_STORE_URI:-postgresql://postgres:postgres@db:5432/mlflow}",
+        "--serve-artifacts",
+        "--artifacts-destination",
+        "s3://${MLFLOW_ARTIFACT_BUCKET:-mlflow-artifacts}",
+        "--host",
+        "0.0.0.0",
+        "--port",
+        "5000",
+      ]
+    ports:
+      - "${MLFLOW_PORT:-5000}:5000"
+    depends_on:
+      postgres-init:
+        condition: service_completed_successfully
+      minio-init:
+        condition: service_completed_successfully
+    healthcheck:
+      test: ["CMD-SHELL", "python -c \"import urllib.request; urllib.request.urlopen('http://localhost:5000/health', timeout=2)\""]
+      interval: 10s
+      timeout: 5s
+      retries: 10
+
+  vault:
+    image: hashicorp/vault:1.17
+    cap_add:
+      - IPC_LOCK
+    environment:
+      VAULT_DEV_ROOT_TOKEN_ID: "${VAULT_TOKEN:-dev-root-token}"
+      VAULT_DEV_LISTEN_ADDRESS: "0.0.0.0:8200"
+    ports:
+      - "8200:8200"
+
+  jaeger:
+    image: jaegertracing/all-in-one:1.57
+    environment:
+      COLLECTOR_OTLP_ENABLED: "true"
+    ports:
+      - "${JAEGER_PORT:-16686}:16686"
+      - "4317:4317"
+      - "4318:4318"
+
+volumes:
+  postgres-data:
+  redis-data:
+  minio-data:
