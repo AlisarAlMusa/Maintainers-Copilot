@@ -50,3 +50,47 @@ Both FastAPI services keep the same separation:
 6. `api` wraps model-server endpoints as chatbot tools.
 7. RAG retrieves from Postgres pgvector and stores audit/eval artifacts in MinIO.
 8. Chat state uses Redis for short-term memory and Postgres pgvector for long-term memory.
+
+## RAG Pipeline
+
+Corpus ingestion (`scripts/ingest_rag_corpus.py`):
+```
+GitHub issues (held-out) + pandas docs (markdown)
+    → issue-aware / heading-aware chunking
+    → embed_batch (Azure OpenAI text-embedding-3-small, 1536 dims)
+    → upsert into documents + chunks tables (pgvector + tsvector GIN)
+```
+
+Retrieval pipeline (`backend/app/services/rag_service.py`):
+```
+user query + filters {repo, source_type, chunk_type, label}
+    │
+    [1] entity_augmented_rewrite(query, ner_entities, last_2_turns)
+    │   Azure OpenAI chat — skipped if no entities and no context
+    │
+    [2] embed(rewritten_query)
+    │   Azure OpenAI text-embedding-3-small
+    │
+    ├────────────────────────────┐
+    [3a] dense_search            [3b] sparse_search
+    pgvector cosine + HNSW      tsvector plainto_tsquery + GIN
+    WHERE metadata filters       WHERE metadata filters
+    (pre-search, inside SQL)     (pre-search, inside SQL)
+    └────────────┬───────────────┘
+                 │
+    [4] weighted_fuse(dense, sparse, alpha=tuned)
+    │   final_score = alpha * norm(dense) + (1-alpha) * norm(sparse)
+    │   alpha tuned via grid search on golden set
+    │
+    [5] cross_encoder_rerank(query, top_20)
+    │   model_server POST /rerank
+    │   cross-encoder/ms-marco-MiniLM-L-6-v2 (not an LLM)
+    │
+    [6] return top_k chunks with scores + metadata
+```
+
+**Naive baseline** (dense-only, no rewrite, no reranking):
+```
+query → embed → dense_search(no filters) → return top-k
+```
+Used as the comparison point for every improvement in DECISIONS.md.

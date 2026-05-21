@@ -1,0 +1,25 @@
+{"id": 1, "query": "How to fix KeyError when using DataFrame.groupby with NaN values?", "expected_keywords": ["groupby", "NaN", "dropna", "observed"], "source_type": "resolved_issue", "notes": "maintainer_answer chunk should rank in top-5"}
+{"id": 2, "query": "Why does DataFrame.merge produce unexpected duplicate rows?", "expected_keywords": ["merge", "duplicate", "how", "on", "suffixes"], "source_type": "resolved_issue", "notes": ""}
+{"id": 3, "query": "How to read a CSV file with mixed dtypes without dtype warnings?", "expected_keywords": ["read_csv", "dtype", "low_memory", "warning"], "source_type": "resolved_issue", "notes": ""}
+{"id": 4, "query": "What causes SettingWithCopyWarning and how to suppress it?", "expected_keywords": ["SettingWithCopyWarning", "copy", "loc", "chained assignment"], "source_type": "resolved_issue", "notes": "very common pandas issue"}
+{"id": 5, "query": "How to apply a function to each row of a DataFrame efficiently?", "expected_keywords": ["apply", "axis", "row", "lambda", "iterrows"], "source_type": "resolved_issue", "notes": ""}
+{"id": 6, "query": "How to convert a DataFrame column from object dtype to datetime?", "expected_keywords": ["to_datetime", "datetime", "dtype", "format", "parse"], "source_type": "resolved_issue", "notes": ""}
+{"id": 7, "query": "IndexError or ValueError when using iloc with out-of-bounds index", "expected_keywords": ["iloc", "IndexError", "bounds", "slice"], "source_type": "resolved_issue", "notes": ""}
+{"id": 8, "query": "How to pivot a DataFrame from long to wide format?", "expected_keywords": ["pivot", "pivot_table", "wide", "long", "unstack"], "source_type": "resolved_issue", "notes": ""}
+{"id": 9, "query": "TypeError when concatenating DataFrames with different dtypes", "expected_keywords": ["concat", "TypeError", "dtype", "axis"], "source_type": "resolved_issue", "notes": ""}
+{"id": 10, "query": "How to handle MultiIndex in pandas groupby aggregation?", "expected_keywords": ["MultiIndex", "groupby", "agg", "level"], "source_type": "resolved_issue", "notes": ""}
+{"id": 11, "query": "Why does fillna not work as expected on a slice of a DataFrame?", "expected_keywords": ["fillna", "slice", "copy", "inplace"], "source_type": "resolved_issue", "notes": ""}
+{"id": 12, "query": "How to resample time series data by month end?", "expected_keywords": ["resample", "ME", "monthly", "DatetimeIndex", "freq"], "source_type": "resolved_issue", "notes": "ME replaced M in recent pandas"}
+{"id": 13, "query": "AttributeError: DataFrame has no attribute 'append' in pandas 2.0", "expected_keywords": ["append", "deprecated", "concat", "pandas 2.0"], "source_type": "resolved_issue", "notes": "append was removed"}
+{"id": 14, "query": "How to use query() method with column names that have spaces?", "expected_keywords": ["query", "backtick", "column name", "spaces"], "source_type": "resolved_issue", "notes": "backtick syntax"}
+{"id": 15, "query": "How to select rows in a DataFrame where column value is in a list?", "expected_keywords": ["isin", "loc", "filter", "list"], "source_type": "resolved_issue", "notes": ""}
+{"id": 16, "query": "Memory error or MemoryError when loading large CSV file", "expected_keywords": ["chunksize", "memory", "read_csv", "large file"], "source_type": "resolved_issue", "notes": ""}
+{"id": 17, "query": "How to drop duplicate rows keeping only the last occurrence?", "expected_keywords": ["drop_duplicates", "keep", "last", "subset"], "source_type": "resolved_issue", "notes": ""}
+{"id": 18, "query": "How to rename columns in a DataFrame using a dictionary?", "expected_keywords": ["rename", "columns", "mapper", "inplace"], "source_type": "resolved_issue", "notes": ""}
+{"id": 19, "query": "How to sort a DataFrame by multiple columns with different orders?", "expected_keywords": ["sort_values", "ascending", "multiple columns"], "source_type": "resolved_issue", "notes": ""}
+{"id": 20, "query": "How to explode a list column in a pandas DataFrame?", "expected_keywords": ["explode", "list", "column", "unnest"], "source_type": "resolved_issue", "notes": ""}
+{"id": 21, "query": "How to use pandas cut or qcut for binning continuous data?", "expected_keywords": ["cut", "qcut", "bins", "labels", "quantile"], "source_type": "resolved_issue", "notes": ""}
+{"id": 22, "query": "How does pandas handle timezone-aware datetime comparisons?", "expected_keywords": ["timezone", "tz_localize", "tz_convert", "datetime", "aware"], "source_type": "resolved_issue", "notes": ""}
+{"id": 23, "query": "How to use rolling window functions with custom window sizes?", "expected_keywords": ["rolling", "window", "min_periods", "mean", "sum"], "source_type": "resolved_issue", "notes": ""}
+{"id": 24, "query": "How to write a DataFrame to a PostgreSQL database with sqlalchemy?", "expected_keywords": ["to_sql", "sqlalchemy", "postgres", "dtype", "if_exists"], "source_type": "resolved_issue", "notes": ""}
+{"id": 25, "query": "Why is pandas read_excel slow for large Excel files?", "expected_keywords": ["read_excel", "slow", "openpyxl", "engine", "xlrd"], "source_type": "resolved_issue", "notes": ""}

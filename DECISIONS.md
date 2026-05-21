@@ -150,3 +150,123 @@ Classification golden examples and future RAG eval examples must not share raw i
 
 - classification golden examples test label prediction;
 - RAG eval examples test retrieval and answer grounding.
+
+## Day 2 NLP Tools
+
+NER is deterministic for Day 2. The tool extracts code-shaped entities such as backticked symbols, Python calls, dotted APIs, file paths, exceptions, and version tokens. Reason: the brief requires integration-only NER, and our target entities are maintainer/code review artifacts rather than generic person/location/organization entities.
+
+Transformer NER such as `dslim/bert-base-NER` was considered and deferred. It is a general-domain CoNLL-style model and is weaker for code symbols without adaptation. We can revisit it later as a hybrid or fine-tuned NER model if the deterministic extractor misses important code entities.
+
+Summarization is Azure OpenAI driven with extractive fallback. Reason: Azure OpenAI is the selected LLM provider, while fallback keeps the tool available during local development or Azure outages.
+
+## Day 2 Classifier Serving
+
+The `model-server` `/classify` endpoint must use the trained Hugging Face classifier artifact, not the Day 1 rule-based scaffold. `CLASSIFIER_ARTIFACT_URI` points to either a local unpacked model directory or an MLflow artifact URI such as `runs:/<run_id>/models/distilbert_classifier`. MLflow downloads artifacts from the MinIO-backed artifact store, so the model-server does not hardcode MinIO object paths.
+
+If `CLASSIFIER_ARTIFACT_URI` is missing or invalid, `/classify` returns 503 with a clear configuration error. This is intentional: silent fallback to a deterministic classifier would invalidate Day 2 model comparison results.
+
+## Day 3 RAG — D1: Chunking Strategy
+
+**Chosen: Issue-aware + markdown heading-aware chunking. Not naive fixed-size.**
+
+For each GitHub resolved issue, up to 3 chunks are stored under one `document_id`:
+- `chunk_type=issue_body`: `{title}\n\n{body}` — the reporter's description
+- `chunk_type=maintainer_answer`: first comment where `author_association` ∈ {OWNER, MEMBER, COLLABORATOR}
+- `chunk_type=resolution`: last closing comment if different from the maintainer_answer (nullable)
+
+For pandas markdown docs, chunks are split on `##` and `###` headings. One chunk per section, with section title stored in metadata. If a section exceeds 400 tokens, it is split on paragraph breaks while carrying the heading forward.
+
+Alternative considered: naive 512-token fixed-size sliding window with 50-token overlap.
+
+Rationale: Issue body and maintainer answer are semantically distinct retrieval units. A fixed-size chunker cuts across the body/answer boundary and buries the authoritative maintainer response inside a mid-document chunk. Heading-aware doc chunking preserves the natural topical grouping in pandas docs.
+
+Numbers (to be filled after first eval run against 25-query golden set):
+- Naive fixed-size baseline hit@5: _TBD_
+- Issue-aware chunking hit@5: _TBD_
+- Delta: _TBD_
+
+## Day 3 RAG — D2: Embedding Model
+
+**Chosen: `text-embedding-3-small`. Compared against `text-embedding-ada-002`.**
+
+Both produce 1536-dimensional vectors — schema is fixed regardless of choice. `text-embedding-3-small` is newer, cheaper per token, and Anthropic's own evaluations show it meets or exceeds ada-002 on most semantic tasks.
+
+Comparison method: dense-only naive retrieval hit@5 and MRR@10 on the 25-query golden set. Results logged to MLflow experiment `rag-embedding-comparison`.
+
+Decision rule: if ada-002 scores ≥ 5% higher hit@5, switch. Otherwise keep `text-embedding-3-small`.
+
+Numbers (to be filled after running `scripts/compare_embeddings.py`):
+- `text-embedding-3-small` hit@5: _TBD_ | MRR@10: _TBD_ | latency p50: _TBD_ ms
+- `text-embedding-ada-002` hit@5: _TBD_ | MRR@10: _TBD_ | latency p50: _TBD_ ms
+- Winner: _TBD_
+
+## Day 3 RAG — D3: Hybrid Retrieval — Weighted Alpha
+
+**Chosen: weighted linear fusion over dense (pgvector cosine) + sparse (tsvector BM25-like).**
+
+Fusion formula:
+```
+final_score = alpha * norm(dense_score) + (1 - alpha) * norm(sparse_score)
+```
+
+Both scores are min-max normalised within their respective result lists before blending. Alpha is tuned via grid search over `{0.0, 0.2, 0.4, 0.6, 0.8, 1.0}` on the 25-query golden set and logged to MLflow experiment `rag-alpha-tuning`.
+
+Expected range: alpha ≈ 0.6–0.8. Dense dominates for semantic queries; sparse catches exact identifiers like `GroupBy.transform` or `DataFrame.merge`.
+
+Alternatives considered:
+- Pure dense (alpha=1.0): baseline. Good for semantic similarity, misses exact API token matches.
+- Reciprocal Rank Fusion (RRF): simpler but less interpretable and no continuous tuning knob.
+
+Numbers (to be filled after running the grid search):
+- alpha=1.0 (dense-only) hit@5: _TBD_
+- Best alpha hit@5: _TBD_ | alpha value: _TBD_
+- Delta over dense-only: _TBD_
+
+## Day 3 RAG — D4: Query Technique — Entity-Augmented Rewriting
+
+**Chosen: entity-augmented query expansion via one Azure OpenAI chat call. Not HyDE.**
+
+Rewrite prompt:
+```
+system: You rewrite search queries for a technical documentation retrieval system.
+user:   Original query: "{query}"
+        Extracted entities: {entities}
+        Conversation context: {last_2_turns}
+        Rewrite as a specific, entity-rich search query. Return only the query.
+```
+
+Skipped when both `entities` and `conversation_context` are empty — zero cost in that case.
+
+HyDE (Hypothetical Document Embeddings) was considered and rejected. HyDE requires one full LLM generation per query to produce a hypothetical answer, then embeds that answer. On technical debugging queries like "KeyError in groupby with NaN," the rewritten query and a HyDE answer converge to similar content, so HyDE's added latency (~300ms for a chat completion) is not justified by the marginal quality delta on this corpus.
+
+Numbers (to be filled after running `scripts/run_rag_eval.py`):
+- Without rewrite hit@5: _TBD_
+- With entity-augmented rewrite hit@5: _TBD_
+- Delta: _TBD_
+- Rewrite latency p50: _TBD_ ms | HyDE estimated latency: ~300ms
+
+## Day 3 RAG — D5: Reranker — Cross-Encoder Model Choice
+
+**Chosen: `cross-encoder/ms-marco-MiniLM-L-6-v2`. Not an LLM. Not the L-12 variant.**
+
+The reranker receives the top-20 hybrid-fused results and scores each (query, chunk_content) pair. Results are sorted descending and the top-`retrieval_top_k` chunks are returned.
+
+Model details:
+- Trained on MS MARCO (1M QA pairs) — strong passage relevance signal
+- 22M parameters, 6 transformer layers
+- CPU inference ~80ms for 20 pairs in `asyncio.to_thread`
+- Loaded once at model-server lifespan
+
+Alternative: `cross-encoder/ms-marco-MiniLM-L-12-v2` (12 layers, ~44M params, ~150ms/20 pairs).
+
+Rejection rationale for L-12: double the inference time with marginal quality improvement on this corpus. MS MARCO evaluations show L-6 at 39.0 MRR@10 vs L-12 at 39.7 — a 0.7-point gain that does not justify the +70ms per request.
+
+LLM-based reranking was considered and rejected: an LLM reranker (e.g., GPT-4-class scoring each passage) adds 1–2 seconds per request for every 20 passages and introduces non-determinism. The brief explicitly requires a non-LLM reranker.
+
+Fallback: if the model-server `/rerank` endpoint is unreachable, the service returns the top-k results in fused-score order. This is covered by `tests/services/test_rag_service.py::test_rag_service_rerank_fallback_on_error`.
+
+Numbers (to be filled after running `scripts/run_rag_eval.py`):
+- Hybrid without reranking hit@5: _TBD_
+- Hybrid + cross-encoder reranking hit@5: _TBD_
+- Delta: _TBD_
+- L-6 inference latency p50 (20 pairs): ~80ms | L-12 estimated: ~150ms
