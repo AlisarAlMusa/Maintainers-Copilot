@@ -42,8 +42,9 @@ class RetrievalFilters(BaseModel):
     repo: str | None = None
     source_type: SourceType | None = None
     chunk_type: ChunkType | None = None
-    label: str | None = None           # raw GitHub label e.g. "Bug", "Regression"
-    canonical_label: str | None = None  # normalised: bug | feature | docs | question
+    label: str | None = None                  # raw GitHub label e.g. "Bug", "Regression"
+    canonical_label: str | None = None        # applied to ALL chunks (issues + docs)
+    issue_canonical_label: str | None = None  # applied to resolved_issue chunks only; docs always pass
 
 
 class RagQueryRequest(BaseModel):

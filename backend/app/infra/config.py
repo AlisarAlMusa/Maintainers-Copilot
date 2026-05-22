@@ -33,6 +33,7 @@ class Settings(BaseSettings):
     vault_token: str = Field(default="dev-root-token", repr=False)
 
     minio_endpoint: str = "minio:9000"
+    span_logs_bucket: str = "span-logs"
     mlflow_tracking_uri: str = "http://localhost:5001"
     mlflow_s3_endpoint_url: str = "http://minio:9000"
     mlflow_artifact_bucket: str = "mlflow-artifacts"
@@ -48,6 +49,10 @@ class Settings(BaseSettings):
     hybrid_alpha: float = 0.7
     reranker_top_n: int = 20
     retrieval_top_k: int = 5
+
+    # Memory settings
+    memory_ttl_seconds: int = 3600
+    short_term_max_messages: int = 20
 
     # ── Secrets: populated from Vault at startup, never from a populated .env ─
     # .env keeps these as empty entries (e.g. AZURE_OPENAI_API_KEY=) so that

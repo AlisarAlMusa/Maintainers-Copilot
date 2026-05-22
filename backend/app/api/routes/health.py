@@ -19,4 +19,5 @@ async def ready(
     settings: Settings = Depends(get_settings),
 ) -> ReadinessResponse:
     vault = getattr(request.app.state, "vault", None)
-    return await check_readiness(settings=settings, vault=vault)
+    redis = getattr(request.app.state, "redis", None)
+    return await check_readiness(settings=settings, vault=vault, redis=redis)
