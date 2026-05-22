@@ -1,4 +1,5 @@
 import asyncio
+import math
 from typing import TYPE_CHECKING
 
 if TYPE_CHECKING:
@@ -27,8 +28,9 @@ class RerankerService:
 
     def _score_pairs(self, query: str, texts: list[str]) -> list[float]:
         pairs = [[query, t] for t in texts]
-        scores: list[float] = self._model.predict(pairs).tolist()
-        return scores
+        raw: list[float] = self._model.predict(pairs).tolist()
+        # MS MARCO cross-encoders return unbounded logits; sigmoid maps to (0, 1)
+        return [1.0 / (1.0 + math.exp(-s)) for s in raw]
 
     async def rerank(self, request: RerankRequest) -> RerankResponse:
         texts = [c.content for c in request.candidates]

@@ -165,6 +165,78 @@ The `model-server` `/classify` endpoint must use the trained Hugging Face classi
 
 If `CLASSIFIER_ARTIFACT_URI` is missing or invalid, `/classify` returns 503 with a clear configuration error. This is intentional: silent fallback to a deterministic classifier would invalidate Day 2 model comparison results.
 
+## Day 3 RAG — Golden Dataset
+
+**File:** `data/golden/rag_golden.jsonl` — 25 entries, manually curated.
+
+### Design rationale
+
+The golden set is the stable ground truth used to tune and compare every RAG pipeline variant (D1–D5). It is written once and does not regenerate automatically. The eval dataset that feeds RAGAS is separate and regenerates on every pipeline run (see Eval Pipeline below).
+
+### Query design
+
+Queries are written in human style — the way a user would type in a support chat — not as documentation titles. Approximately one third are intentionally vague (e.g. "fillna isn't doing anything on my filtered rows") to stress-test the entity-augmented rewrite step (D4). The rest range from casual to specific.
+
+### Schema
+
+| Field | Description |
+|---|---|
+| `id` | Stable integer ID |
+| `query` | Human-style user question |
+| `label` | `bug` / `feature` / `doc` / `question` — mirrors the classifier target labels |
+| `tags` | Keyword list used for keyword-based hit@5 and MRR@10 in `run_rag_eval.py` |
+| `reference_issue_number` | GitHub issue number of the corpus document that contains the authoritative answer (`null` for off-topic queries) |
+| `reference_answer` | Verbatim maintainer answer from that issue — used as RAGAS ground truth for `context_recall` and `context_precision` |
+| `reference_url` | GitHub URL of the source issue |
+
+### Composition
+
+- **21 corpus-grounded queries** — each linked to a real corpus issue with a substantive maintainer answer, covering bugs, feature requests, docs questions, and usage questions across diverse pandas topics.
+- **4 no-corpus queries** — about topics not present in the corpus (polars comparison, pandas installation, scikit-learn integration, unrelated database question). These measure false-positive retrieval: the system should return low-confidence or no results.
+
+### What is NOT in the golden set
+
+The golden set does not contain generated answers, retrieved contexts, or pipeline outputs. Those belong in the eval dataset (see below), which is produced by running the full pipeline against these 25 queries.
+
+---
+
+## Day 3 RAG — Eval Pipeline
+
+The evaluation is a two-phase process. The golden set is phase 1 and is stable. The eval dataset is phase 2 and regenerates whenever the pipeline changes.
+
+### Phase 1 — Golden dataset (done)
+
+`data/golden/rag_golden.jsonl` — 25 queries with ground-truth references. Built manually from corpus scan. Does not change unless the corpus is re-ingested with fundamentally different content.
+
+### Phase 2 — Eval dataset (built after chatbot is implemented)
+
+A script reads every query from the golden set, runs it through the full RAG pipeline in order, and stores the results:
+
+```
+query → classifier → NER → rewrite → hybrid retrieval → rerank → answer generation
+```
+
+Output per row: `query`, `rewritten_query`, `predicted_label`, `extracted_entities`, `retrieved_chunks`, `generated_answer`, `reference_answer`, `reference_issue_number`.
+
+Written to `data/eval/rag_eval_dataset.jsonl`.
+
+### Phase 3 — RAGAS evaluation
+
+RAGAS runs on the eval dataset using Azure OpenAI as the judge:
+
+| Metric | Measures |
+|---|---|
+| `faithfulness` | Is the generated answer grounded in the retrieved chunks? |
+| `answer_relevancy` | Does the answer address the query? |
+| `context_recall` | Do the retrieved chunks cover the reference answer? |
+| `context_precision` | Are retrieved chunks relevant (low noise)? |
+
+The four no-corpus queries are evaluated separately: expected behaviour is low context precision and low faithfulness.
+
+Results are logged to MLflow experiment `rag-pipeline-comparison` under the existing parent/child run structure in `scripts/run_rag_eval.py`.
+
+---
+
 ## Day 3 RAG — D1: Chunking Strategy
 
 **Chosen: Issue-aware + markdown heading-aware chunking. Not naive fixed-size.**

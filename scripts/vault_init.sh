@@ -35,6 +35,10 @@ vault kv put secret/maintainers-copilot/minio \
 vault kv put secret/maintainers-copilot/jwt \
   jwt_signing_key="${VAULT_SECRET_JWT_SIGNING_KEY:-change-me-in-production}"
 
+# ── GitHub ────────────────────────────────────────────────────────────────────
+vault kv put secret/maintainers-copilot/github \
+  github_token="${VAULT_SECRET_GITHUB_TOKEN:-}"
+
 # ── Azure OpenAI ──────────────────────────────────────────────────────────────
 # Values are empty by default.  Fill in VAULT_SECRET_AZURE_OPENAI_* in .env for
 # local dev, or patch Vault directly:

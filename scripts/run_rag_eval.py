@@ -412,7 +412,7 @@ async def main() -> None:
             async with engine.connect() as conn:
                 for entry in golden:
                     query = entry["query"]
-                    keywords = entry.get("expected_keywords", [])
+                    keywords = entry.get("tags", entry.get("expected_keywords", []))
 
                     # Embed the original query once (reused by naive and hybrid variants)
                     if embed_url and azure_key:

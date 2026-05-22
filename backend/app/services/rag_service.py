@@ -12,12 +12,15 @@ from app.domain.rag import (
     RagQueryResponse,
     RetrievalFilters,
     RetrievedChunk,
+    RetrievedDocument,
 )
+from app.repositories.chunk_repository import ScoredChunk  # noqa: F401 (re-exported for _to_sibling_chunk)
 from app.infra.config import Settings
 from app.infra.embedding import AsyncEmbeddingClient
 from app.repositories.chunk_repository import (
     assemble_retrieved_chunks,
     dense_search,
+    fetch_sibling_chunks,
     sparse_search,
 )
 
@@ -98,14 +101,10 @@ class RagService:
             span.set_attribute("rag.dense_search.results", len(dense_results))
 
         chunks = assemble_retrieved_chunks(dense_results, [], alpha=1.0)[: request.top_k]
-        log.info(
-            "rag.naive.done",
-            query=request.query,
-            results=len(chunks),
-            **latency,
-        )
+        documents = await self._build_documents(chunks, conn)
+        log.info("rag.naive.done", query=request.query, results=len(chunks), **latency)
         return RagQueryResponse(
-            chunks=chunks,
+            documents=documents,
             rewritten_query=None,
             original_query=request.query,
             pipeline=RagPipeline.NAIVE,
@@ -141,16 +140,10 @@ class RagService:
             chunks = assemble_retrieved_chunks(
                 dense_results, sparse_results, alpha=self._settings.hybrid_alpha
             )[: request.top_k]
-
-        log.info(
-            "rag.hybrid.done",
-            query=request.query,
-            results=len(chunks),
-            alpha=self._settings.hybrid_alpha,
-            **latency,
-        )
+        documents = await self._build_documents(chunks, conn)
+        log.info("rag.hybrid.done", query=request.query, results=len(chunks), alpha=self._settings.hybrid_alpha, **latency)
         return RagQueryResponse(
-            chunks=chunks,
+            documents=documents,
             rewritten_query=None,
             original_query=request.query,
             pipeline=RagPipeline.HYBRID,
@@ -197,16 +190,10 @@ class RagService:
             chunks = assemble_retrieved_chunks(
                 dense_results, sparse_results, alpha=self._settings.hybrid_alpha
             )[: request.top_k]
-
-        log.info(
-            "rag.hybrid_rewrite.done",
-            query=request.query,
-            rewritten=rewritten,
-            results=len(chunks),
-            **latency,
-        )
+        documents = await self._build_documents(chunks, conn)
+        log.info("rag.hybrid_rewrite.done", query=request.query, rewritten=rewritten, results=len(chunks), **latency)
         return RagQueryResponse(
-            chunks=chunks,
+            documents=documents,
             rewritten_query=rewritten,
             original_query=request.query,
             pipeline=RagPipeline.HYBRID_REWRITE,
@@ -264,15 +251,10 @@ class RagService:
             span.set_attribute("rag.rerank.candidates", len(candidates))
 
         final = reranked[: request.top_k]
-        log.info(
-            "rag.hybrid_rewrite_rerank.done",
-            query=request.query,
-            rewritten=rewritten,
-            results=len(final),
-            **latency,
-        )
+        documents = await self._build_documents(final, conn)
+        log.info("rag.hybrid_rewrite_rerank.done", query=request.query, rewritten=rewritten, results=len(final), **latency)
         return RagQueryResponse(
-            chunks=final,
+            documents=documents,
             rewritten_query=rewritten,
             original_query=request.query,
             pipeline=RagPipeline.HYBRID_REWRITE_RERANK,
@@ -358,6 +340,58 @@ class RagService:
             key=lambda c: c.rerank_score if c.rerank_score is not None else -999,
             reverse=True,
         )
+
+    async def _build_documents(
+        self,
+        ranked: list[RetrievedChunk],
+        conn: AsyncConnection,
+    ) -> list[RetrievedDocument]:
+        """Fetch all chunks per document and return flat {issue_body, maintainer_answer, resolution}."""
+        doc_ids = list(dict.fromkeys(c.document_id for c in ranked))
+        # fetch ALL chunks for matched docs (no exclusions — we want the full picture)
+        all_by_doc = await fetch_sibling_chunks(conn, doc_ids, exclude_chunk_ids=set())
+
+        # merge matched chunk back into the per-doc pool
+        for chunk in ranked:
+            from app.repositories.chunk_repository import ScoredChunk
+            scored = ScoredChunk(
+                id=chunk.id,
+                document_id=chunk.document_id,
+                chunk_type=chunk.chunk_type,
+                content=chunk.content,
+                metadata=chunk.metadata.model_dump(),
+                score=chunk.fused_score,
+            )
+            pool = all_by_doc.setdefault(chunk.document_id, [])
+            if not any(s.id == chunk.id for s in pool):
+                pool.append(scored)
+
+        seen: set[int] = set()
+        documents: list[RetrievedDocument] = []
+        for rank, chunk in enumerate(ranked, start=1):
+            doc_id = chunk.document_id
+            if doc_id in seen:
+                continue
+            seen.add(doc_id)
+
+            all_chunks = {s.chunk_type: s.content for s in all_by_doc.get(doc_id, [])}
+            source_type = chunk.metadata.source_type
+            documents.append(
+                RetrievedDocument(
+                    document_id=doc_id,
+                    source_url=chunk.metadata.source_url,
+                    source_type=source_type,
+                    canonical_label=chunk.metadata.canonical_label,
+                    rank=rank,
+                    rerank_score=chunk.rerank_score,
+                    fused_score=chunk.fused_score,
+                    issue_body=all_chunks.get("issue_body"),
+                    maintainer_answer=all_chunks.get("maintainer_answer"),
+                    resolution=all_chunks.get("resolution"),
+                    doc_content=all_chunks.get("doc_section"),
+                )
+            )
+        return documents
 
     async def aclose(self) -> None:
         await self._http.aclose()

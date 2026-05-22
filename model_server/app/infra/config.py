@@ -35,6 +35,7 @@ class Settings(BaseSettings):
     otlp_endpoint: str = "http://jaeger:4317"
 
     classifier_artifact_uri: str = ""
+    classifier_confidence_threshold: float = 0.70
     ner_artifact_uri: str = "models/ner/manifest.json"
     summarizer_artifact_uri: str = "models/summarizer/manifest.json"
 

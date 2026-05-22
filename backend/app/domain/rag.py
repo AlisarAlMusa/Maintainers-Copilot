@@ -21,6 +21,7 @@ class ChunkMetadata(BaseModel):
     chunk_type: ChunkType = "issue_body"
     issue_number: int | None = None
     label: str | None = None
+    canonical_label: str | None = None  # bug | feature | docs | question
     author_association: str | None = None
     section_title: str | None = None
 
@@ -41,7 +42,8 @@ class RetrievalFilters(BaseModel):
     repo: str | None = None
     source_type: SourceType | None = None
     chunk_type: ChunkType | None = None
-    label: str | None = None
+    label: str | None = None           # raw GitHub label e.g. "Bug", "Regression"
+    canonical_label: str | None = None  # normalised: bug | feature | docs | question
 
 
 class RagQueryRequest(BaseModel):
@@ -53,8 +55,25 @@ class RagQueryRequest(BaseModel):
     pipeline: RagPipeline = RagPipeline.HYBRID_REWRITE_RERANK
 
 
+class RetrievedDocument(BaseModel):
+    """All chunks for one document grouped into named fields."""
+    document_id: int
+    source_url: str
+    source_type: str = "resolved_issue"     # "resolved_issue" | "docs"
+    canonical_label: str | None = None
+    rank: int                               # rank of the matched chunk (1 = best)
+    rerank_score: float | None = None
+    fused_score: float = 0.0
+    # resolved_issue fields
+    issue_body: str | None = None
+    maintainer_answer: str | None = None
+    resolution: str | None = None
+    # docs field
+    doc_content: str | None = None
+
+
 class RagQueryResponse(BaseModel):
-    chunks: list[RetrievedChunk]
+    documents: list[RetrievedDocument]
     rewritten_query: str | None = None
     original_query: str
     pipeline: RagPipeline = RagPipeline.HYBRID_REWRITE_RERANK

@@ -4,8 +4,11 @@ from contextlib import asynccontextmanager
 import structlog
 from fastapi import FastAPI
 
+import asyncio
+
 from app.api.router import api_router
 from app.infra.config import Settings, get_settings
+from app.infra.dependencies import build_reranker_service
 from app.infra.logging import configure_logging
 from app.infra.tracing import configure_tracing
 from app.infra.vault import VaultClient, VaultUnavailableError
@@ -34,6 +37,11 @@ async def lifespan(app: FastAPI) -> AsyncIterator[None]:
 
     app.state.settings = settings
     app.state.vault = vault
+
+    log.info("reranker.loading", model="cross-encoder/ms-marco-MiniLM-L-6-v2")
+    app.state.reranker = await asyncio.to_thread(build_reranker_service)
+    log.info("reranker.ready")
+
     yield
 
     await vault.aclose()

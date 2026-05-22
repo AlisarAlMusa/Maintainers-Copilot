@@ -81,6 +81,9 @@ def upgrade() -> None:
     op.create_index("idx_chunks_document_id", "chunks", ["document_id"])
     op.create_index("idx_chunks_chunk_type", "chunks", ["chunk_type"])
 
+    # Prevent duplicate chunks on re-ingestion
+    op.create_unique_constraint("uq_chunks_document_chunk_type", "chunks", ["document_id", "chunk_type"])
+
     # GIN index for JSONB metadata filtering (repo, label, source_type, etc.)
     op.execute(
         "CREATE INDEX idx_chunks_metadata ON chunks USING GIN (metadata jsonb_path_ops)"

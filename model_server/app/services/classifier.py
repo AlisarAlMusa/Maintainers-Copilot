@@ -2,8 +2,14 @@ import asyncio
 from pathlib import Path
 from typing import Any, cast
 
+import structlog
+
 from app.domain.inference import ClassificationRequest, ClassificationResponse, IssueLabel
 from app.infra.config import Settings
+
+log = structlog.get_logger(__name__)
+
+VALID_LABELS: frozenset[str] = frozenset({"bug", "feature", "docs", "question"})
 
 
 class ClassifierUnavailableError(RuntimeError):
@@ -48,7 +54,72 @@ class ClassifierService:
         classifier = self._get_classifier()
         text = f"{request.title}\n\n{request.body}".strip()
         label, confidence, model_name = await asyncio.to_thread(classifier.predict, text)
+
+        threshold = self._settings.classifier_confidence_threshold
+        if confidence < threshold:
+            log.info(
+                "classifier.low_confidence_fallback",
+                distilbert_label=label,
+                distilbert_confidence=round(confidence, 3),
+                threshold=threshold,
+            )
+            azure_label = await self._classify_with_azure(request.title, request.body)
+            if azure_label is not None:
+                return ClassificationResponse(
+                    label=azure_label,
+                    confidence=0.95,
+                    model_name="azure-openai-classifier-fallback",
+                )
+
         return ClassificationResponse(label=label, confidence=confidence, model_name=model_name)
+
+    async def _classify_with_azure(self, title: str, body: str) -> IssueLabel | None:
+        if not all([
+            self._settings.azure_openai_endpoint,
+            self._settings.azure_openai_api_key,
+            self._settings.azure_openai_api_version,
+            self._settings.azure_openai_chat_deployment,
+        ]):
+            log.warning("classifier.azure_fallback_not_configured")
+            return None
+        try:
+            from openai import AsyncAzureOpenAI
+
+            client = AsyncAzureOpenAI(
+                azure_endpoint=self._settings.azure_openai_endpoint or "",
+                api_key=self._settings.azure_openai_api_key or "",
+                api_version=self._settings.azure_openai_api_version or "",
+                timeout=self._settings.http_timeout_seconds,
+            )
+            response = await client.chat.completions.create(
+                model=self._settings.azure_openai_chat_deployment or "",
+                messages=[
+                    {
+                        "role": "system",
+                        "content": (
+                            "You classify GitHub issues into exactly one category.\n"
+                            "Categories: bug, feature, docs, question\n"
+                            "bug = defect or regression in existing behavior\n"
+                            "feature = new capability or enhancement request\n"
+                            "docs = documentation improvement\n"
+                            "question = user asking how to do something\n"
+                            "Reply with only the category name, nothing else."
+                        ),
+                    },
+                    {"role": "user", "content": f"Title: {title}\n\nBody: {body[:3000]}"},
+                ],
+                temperature=0,
+                max_tokens=10,
+            )
+            raw = (response.choices[0].message.content or "").strip().lower()
+            if raw in VALID_LABELS:
+                log.info("classifier.azure_fallback_result", label=raw)
+                return cast(IssueLabel, raw)
+            log.warning("classifier.azure_fallback_invalid_response", response=raw)
+            return None
+        except Exception as exc:
+            log.warning("classifier.azure_fallback_failed", error=str(exc))
+            return None
 
     def _get_classifier(self) -> HuggingFaceIssueClassifier:
         if self._classifier is None:

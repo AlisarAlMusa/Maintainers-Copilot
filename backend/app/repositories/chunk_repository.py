@@ -42,6 +42,10 @@ def _build_filter_clause(filters: RetrievalFilters) -> tuple[str, dict]:
         conditions.append("metadata->>'label' = :filter_label")
         params["filter_label"] = filters.label
 
+    if filters.canonical_label:
+        conditions.append("metadata->>'canonical_label' = :filter_canonical_label")
+        params["filter_canonical_label"] = filters.canonical_label
+
     where = ("WHERE " + " AND ".join(conditions)) if conditions else ""
     return where, params
 
@@ -54,7 +58,7 @@ async def insert_chunks(conn: AsyncConnection, chunks: list[ChunkRecord]) -> Non
             text(
                 """
                 INSERT INTO chunks (document_id, chunk_type, content, embedding, metadata)
-                VALUES (:document_id, :chunk_type, :content, :embedding::vector, :metadata::jsonb)
+                VALUES (:document_id, :chunk_type, :content, CAST(:embedding AS vector), CAST(:metadata AS jsonb))
                 ON CONFLICT DO NOTHING
                 """
             ),
@@ -84,10 +88,10 @@ async def dense_search(
         text(
             f"""
             SELECT id, document_id, chunk_type, content, metadata,
-                   1 - (embedding <=> :embedding::vector) AS score
+                   1 - (embedding <=> CAST(:embedding AS vector)) AS score
             FROM chunks
             {where}
-            ORDER BY embedding <=> :embedding::vector
+            ORDER BY embedding <=> CAST(:embedding AS vector)
             LIMIT :top_k
             """
         ),
@@ -163,6 +167,7 @@ def _to_retrieved_chunk(chunk: ScoredChunk, dense_score: float, sparse_score: fl
             chunk_type=chunk.chunk_type,  # type: ignore[arg-type]
             issue_number=raw_meta.get("issue_number"),
             label=raw_meta.get("label"),
+            canonical_label=raw_meta.get("canonical_label"),
             author_association=raw_meta.get("author_association"),
             section_title=raw_meta.get("section_title"),
         ),
@@ -170,6 +175,49 @@ def _to_retrieved_chunk(chunk: ScoredChunk, dense_score: float, sparse_score: fl
         sparse_score=sparse_score,
         fused_score=fused,
     )
+
+
+async def fetch_sibling_chunks(
+    conn: AsyncConnection,
+    document_ids: list[int],
+    exclude_chunk_ids: set[int],
+) -> dict[int, list[ScoredChunk]]:
+    """Return all chunks for the given document_ids, excluding already-matched chunk ids."""
+    if not document_ids:
+        return {}
+    id_list = ",".join(str(i) for i in document_ids)
+    result = await conn.execute(
+        text(
+            f"""
+            SELECT id, document_id, chunk_type, content, metadata
+            FROM chunks
+            WHERE document_id IN ({id_list})
+            ORDER BY document_id,
+                CASE chunk_type
+                    WHEN 'issue_body' THEN 1
+                    WHEN 'maintainer_answer' THEN 2
+                    WHEN 'resolution' THEN 3
+                    ELSE 4
+                END
+            """
+        )
+    )
+    siblings: dict[int, list[ScoredChunk]] = {}
+    for row in result.fetchall():
+        chunk_id, doc_id = row[0], row[1]
+        if chunk_id in exclude_chunk_ids:
+            continue
+        siblings.setdefault(doc_id, []).append(
+            ScoredChunk(
+                id=chunk_id,
+                document_id=doc_id,
+                chunk_type=row[2],
+                content=row[3],
+                metadata=row[4] or {},
+                score=0.0,
+            )
+        )
+    return siblings
 
 
 def assemble_retrieved_chunks(

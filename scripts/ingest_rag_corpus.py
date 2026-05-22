@@ -1,14 +1,21 @@
-"""Ingest RAG corpus into Postgres.
+"""Ingest RAG corpus into Postgres (pgvector).
 
 Two sources:
-  A) Closed pandas GitHub issues (held-out from classifier training) with maintainer answers.
-  B) Pandas markdown documentation files.
+  A) Resolved pandas issues — read from data/raw/rag_issues.jsonl produced by
+     scripts/fetch_pandas_issues.py  (run that first).
+  B) Pandas markdown documentation files — fetched live from GitHub.
+
+Each issue produces up to 3 chunks (DECISIONS.md D1):
+  issue_body        ← title + body
+  maintainer_answer ← first maintainer comment
+  resolution        ← last closing comment when different from the answer
 
 Run:
-    python scripts/ingest_rag_corpus.py
+    python -m scripts.fetch_pandas_issues   # fetch issues first
+    python -m scripts.ingest_rag_corpus     # then ingest
 
-Requires: GITHUB_TOKEN, AZURE_OPENAI_* env vars (or .env file), DATABASE_URL pointing
-to a running Postgres instance with the 0002 migration applied.
+Secrets (database_url, azure_openai_*, github_token) come from Vault.
+Non-secret config (LOCAL_VAULT_ADDR, VAULT_TOKEN, DB_HOST) come from .env.
 """
 
 from __future__ import annotations
@@ -29,120 +36,176 @@ import structlog
 from sqlalchemy import text
 from sqlalchemy.ext.asyncio import create_async_engine
 
+
+def _configure_logging() -> None:
+    """Human-readable console output for scripts — not JSON."""
+    import logging
+    logging.basicConfig(level=logging.INFO, format="%(message)s")
+    structlog.configure(
+        processors=[
+            structlog.contextvars.merge_contextvars,
+            structlog.processors.add_log_level,
+            structlog.processors.TimeStamper(fmt="%H:%M:%S"),
+            structlog.dev.ConsoleRenderer(),
+        ],
+        wrapper_class=structlog.make_filtering_bound_logger(logging.INFO),
+        cache_logger_on_first_use=True,
+    )
+
+
 log = structlog.get_logger(__name__)
+
+
+async def _fetch_vault_secrets(vault_addr: str, vault_token: str) -> dict[str, str]:
+    """Fetch DB, Azure OpenAI, and GitHub secrets from Vault KV v2."""
+    paths = [
+        "maintainers-copilot/db",
+        "maintainers-copilot/azure-openai",
+        "maintainers-copilot/github",
+    ]
+    secrets: dict[str, str] = {}
+    try:
+        async with httpx.AsyncClient(
+            base_url=vault_addr,
+            headers={"X-Vault-Token": vault_token},
+            timeout=10.0,
+        ) as client:
+            for path in paths:
+                resp = await client.get(f"/v1/secret/data/{path}")
+                if resp.status_code == 404:
+                    log.warning("vault.secret.missing", path=path)
+                    continue
+                resp.raise_for_status()
+                data = resp.json()["data"]["data"]
+                secrets.update({k: str(v) for k, v in data.items() if v})
+                log.info("vault.secret.loaded", path=path, keys=list(data.keys()))
+    except httpx.HTTPError as exc:
+        log.error("vault.unreachable", error=str(exc), hint="Is Docker running? LOCAL_VAULT_ADDR correct?")
+        sys.exit(1)
+    return secrets
 
 REPO = "pandas-dev/pandas"
 GITHUB_API = "https://api.github.com"
-MAINTAINER_ASSOCIATIONS = {"OWNER", "MEMBER", "COLLABORATOR"}
+
+# Maps raw GitHub labels → canonical classifier labels (from DECISIONS.md)
+_LABEL_MAP: dict[str, str] = {
+    "Bug": "bug", "Regression": "bug",
+    "Enhancement": "feature", "Feature": "feature",
+    "API Design": "feature", "PDEP": "feature",
+    "Change Default Keyword/Option Request": "feature",
+    "Docs": "docs", "Documentation": "docs",
+    "Usage Question": "question", "Question": "question",
+}
+
+
+def canonical_label(raw_labels: list[str]) -> str | None:
+    """Return the canonical label for a list of raw GitHub labels, or None if unmapped."""
+    precedence = ["question", "docs", "bug", "feature"]
+    mapped = {_LABEL_MAP[l] for l in raw_labels if l in _LABEL_MAP}
+    for label in precedence:
+        if label in mapped:
+            return label
+    return None
 EMBED_BATCH_SIZE = 50
 MAX_CHUNK_TOKENS = 400   # rough token estimate (chars / 4)
 MAX_SECTION_CHARS = MAX_CHUNK_TOKENS * 4
 
+RAG_ISSUES_PATH = Path("data/raw/rag_issues.jsonl")
+
 # ---------------------------------------------------------------------------
-# GitHub helpers
+# Issue loader  (fetch was done by scripts/fetch_pandas_issues.py)
 # ---------------------------------------------------------------------------
 
-def _github_headers() -> dict[str, str]:
-    token = os.environ.get("GITHUB_TOKEN", "")
+def load_rag_issues(path: Path) -> list[dict[str, Any]]:
+    """Load pre-fetched RAG issues from JSONL.
+
+    No classifier exclusion — RAG does retrieval not training, so overlap is
+    fine. Only the RAG golden eval set must not overlap with the corpus.
+    """
+    if not path.exists():
+        log.error(
+            "ingest.missing_issues_file",
+            path=str(path),
+            hint="Run: python -m scripts.fetch_pandas_issues",
+        )
+        sys.exit(1)
+
+    issues = [json.loads(line) for line in path.read_text().splitlines() if line.strip()]
+    log.info("ingest.issues_loaded", total=len(issues))
+    return issues
+
+
+def _github_headers(token: str) -> dict[str, str]:
     headers = {"Accept": "application/vnd.github+json", "X-GitHub-Api-Version": "2022-11-28"}
     if token:
         headers["Authorization"] = f"Bearer {token}"
     return headers
 
 
-async def fetch_held_out_issues(
+def _strip_rst_directives(text: str) -> str:
+    """Remove common RST directives that add noise but keep prose content."""
+    text = re.sub(r"\.\. \S+::.*\n([ \t]+.+\n)*", "", text)   # directives + options
+    text = re.sub(r"^\s*:[\w-]+:.*$", "", text, flags=re.MULTILINE)  # field lists
+    text = re.sub(r"`[^`]+`_?", lambda m: m.group().strip("`").split("<")[0], text)  # links
+    return text.strip()
+
+
+async def _list_doc_files_in_dir(
     client: httpx.AsyncClient,
-    known_numbers: set[int],
-    target: int = 600,
-) -> list[dict[str, Any]]:
-    """Fetch closed issues not in classifier training set and with maintainer answers."""
-    issues: list[dict[str, Any]] = []
-    page = 1
-    while len(issues) < target:
+    path: str,
+    github_token: str,
+    collected: list[str],
+    depth: int = 0,
+) -> None:
+    """Recursively list .md and .rst doc files under a GitHub repo directory."""
+    if depth > 3 or len(collected) >= 80:
+        return
+    try:
         resp = await client.get(
-            f"{GITHUB_API}/repos/{REPO}/issues",
-            params={"state": "closed", "per_page": 100, "page": page, "sort": "updated"},
-            headers=_github_headers(),
+            f"{GITHUB_API}/repos/{REPO}/contents/{path}",
+            headers=_github_headers(github_token),
         )
-        if resp.status_code == 403:
-            log.warning("github.rate_limited")
-            break
         resp.raise_for_status()
-        batch = resp.json()
-        if not batch:
+    except httpx.HTTPError:
+        return
+    for item in resp.json():
+        if len(collected) >= 80:
             break
-        for issue in batch:
-            if "pull_request" in issue:
-                continue
-            if issue["number"] in known_numbers:
-                continue
-            issues.append(issue)
-        page += 1
-        await asyncio.sleep(0.1)
+        if item["type"] == "file" and item["name"].endswith((".md", ".rst")):
+            if "whatsnew" not in item["path"].lower() and "CHANGELOG" not in item["path"]:
+                collected.append(item["path"])
+        elif item["type"] == "dir" and item["name"] not in {"whatsnew", "_static", "sphinxext"}:
+            await _list_doc_files_in_dir(client, item["path"], github_token, collected, depth + 1)
+        await asyncio.sleep(0.02)
 
-    log.info("corpus.issues_fetched_raw", count=len(issues))
 
-    # Fetch comments for each issue to find maintainer answers
-    enriched: list[dict[str, Any]] = []
-    for issue in issues:
-        comments_url = issue["comments_url"]
-        try:
-            resp = await client.get(comments_url, headers=_github_headers())
-            resp.raise_for_status()
-        except httpx.HTTPError:
-            continue
-        comments = resp.json()
-        maintainer_answer = next(
-            (c["body"] for c in comments if c.get("author_association") in MAINTAINER_ASSOCIATIONS),
-            None,
-        )
-        if not maintainer_answer:
-            continue
-        resolution = comments[-1]["body"] if comments and comments[-1]["body"] != maintainer_answer else None
-        issue["maintainer_answer"] = maintainer_answer
-        issue["resolution"] = resolution
-        enriched.append(issue)
-        if len(enriched) >= target:
+async def fetch_pandas_docs(client: httpx.AsyncClient, github_token: str) -> list[dict[str, str]]:
+    """Fetch markdown and RST doc files from pandas repo using directory traversal."""
+    doc_paths: list[str] = []
+    for doc_dir in ["doc/source", "doc"]:
+        await _list_doc_files_in_dir(client, doc_dir, github_token, doc_paths)
+        if doc_paths:
             break
-        await asyncio.sleep(0.05)
 
-    log.info("corpus.issues_with_answers", count=len(enriched))
-    return enriched
-
-
-async def fetch_pandas_docs(client: httpx.AsyncClient) -> list[dict[str, str]]:
-    """Fetch markdown doc files from pandas repo."""
-    resp = await client.get(
-        f"{GITHUB_API}/repos/{REPO}/git/trees/main",
-        params={"recursive": "1"},
-        headers=_github_headers(),
-    )
-    resp.raise_for_status()
-    tree = resp.json().get("tree", [])
-
-    md_files = [
-        item for item in tree
-        if item["type"] == "blob"
-        and item["path"].endswith(".md")
-        and item["path"].startswith("doc/")
-        and "CHANGELOG" not in item["path"]
-        and "whatsnew" not in item["path"].lower()
-    ]
-    log.info("corpus.docs_found", count=len(md_files))
+    log.info("corpus.docs_found", count=len(doc_paths))
 
     docs: list[dict[str, str]] = []
-    for item in md_files[:80]:   # cap at 80 files to stay within rate limits
+    for i, path in enumerate(doc_paths):
         try:
             resp = await client.get(
-                f"{GITHUB_API}/repos/{REPO}/contents/{item['path']}",
-                headers=_github_headers(),
+                f"{GITHUB_API}/repos/{REPO}/contents/{path}",
+                headers=_github_headers(github_token),
             )
             resp.raise_for_status()
             content_b64 = resp.json().get("content", "")
             content = base64.b64decode(content_b64).decode("utf-8", errors="replace")
-            docs.append({"path": item["path"], "content": content})
+            if path.endswith(".rst"):
+                content = _strip_rst_directives(content)
+            docs.append({"path": path, "content": content})
         except httpx.HTTPError:
             pass
+        if (i + 1) % 20 == 0:
+            log.info("corpus.docs_progress", done=i + 1, total=len(doc_paths))
         await asyncio.sleep(0.05)
 
     log.info("corpus.docs_fetched", count=len(docs))
@@ -188,13 +251,17 @@ def _split_markdown_sections(text: str, section_title: str = "") -> list[tuple[s
 def chunks_from_issue(issue: dict[str, Any]) -> list[dict[str, Any]]:
     """Return chunk dicts for a single issue (up to 3 chunks)."""
     number = issue["number"]
-    label = (issue.get("labels") or [{}])[0].get("name", "") if issue.get("labels") else ""
+    raw_labels = issue.get("labels") or []
+    raw_labels = [l if isinstance(l, str) else l.get("name", "") for l in raw_labels]
+    first = raw_labels[0] if raw_labels else ""
+    clabel = canonical_label(raw_labels)
     base_meta = {
         "repo": REPO,
         "source_type": "resolved_issue",
         "source_url": issue.get("html_url", ""),
         "issue_number": number,
-        "label": label,
+        "label": first,
+        "canonical_label": clabel,
     }
     result: list[dict[str, Any]] = []
 
@@ -279,7 +346,7 @@ async def upsert_document_and_chunks(
         text(
             """
             INSERT INTO documents (source_type, source_url, repo, title, metadata)
-            VALUES (:source_type, :source_url, :repo, :title, :metadata::jsonb)
+            VALUES (:source_type, :source_url, :repo, :title, CAST(:metadata AS jsonb))
             ON CONFLICT (source_url) DO UPDATE SET title = EXCLUDED.title
             RETURNING id
             """
@@ -301,7 +368,7 @@ async def upsert_document_and_chunks(
             text(
                 """
                 INSERT INTO chunks (document_id, chunk_type, content, embedding, metadata)
-                VALUES (:doc_id, :chunk_type, :content, :embedding::vector, :metadata::jsonb)
+                VALUES (:doc_id, :chunk_type, :content, CAST(:embedding AS vector), CAST(:metadata AS jsonb))
                 ON CONFLICT DO NOTHING
                 """
             ),
@@ -322,35 +389,41 @@ async def upsert_document_and_chunks(
 async def main() -> None:
     from dotenv import load_dotenv  # type: ignore[import-untyped]
     load_dotenv()
+    _configure_logging()
 
-    # why not using Settings class? This script is a one-off and we want to avoid loading unnecessary config and dependencies (e.g. MLflow for classifier loading) —
-    database_url = os.environ.get("DATABASE_URL", "postgresql+asyncpg://postgres:postgres@localhost:5432/maintainers_copilot")
-    azure_endpoint = os.environ.get("AZURE_OPENAI_ENDPOINT", "")
-    azure_key = os.environ.get("AZURE_OPENAI_API_KEY", "")
-    azure_version = os.environ.get("AZURE_OPENAI_API_VERSION", "2024-02-01")
-    azure_embedding_deployment = os.environ.get("AZURE_OPENAI_EMBEDDING_DEPLOYMENT", "text-embedding-3-small")
+    # ── Non-secret config from .env ───────────────────────────────────────────
+    vault_addr = os.environ.get("LOCAL_VAULT_ADDR", "http://localhost:8200")
+    vault_token = os.environ.get("VAULT_TOKEN", "dev-root-token")
+    db_host = os.environ.get("DB_HOST", "localhost")
+
+    log.info("ingest.start", vault_addr=vault_addr)
+
+    # ── Secrets from Vault ────────────────────────────────────────────────────
+    secrets = await _fetch_vault_secrets(vault_addr, vault_token)
+
+    raw_database_url = secrets.get("database_url", "")
+    if not raw_database_url:
+        log.error("vault.missing_key", key="database_url")
+        sys.exit(1)
+    database_url = raw_database_url.replace("@db:", f"@{db_host}:")
+
+    azure_endpoint = secrets.get("azure_openai_endpoint", "")
+    azure_key = secrets.get("azure_openai_api_key", "")
+    azure_version = secrets.get("azure_openai_api_version", "2024-02-01")
+    azure_embedding_deployment = secrets.get("azure_openai_embedding_deployment", "text-embedding-3-small")
+    github_token = secrets.get("github_token", "")
 
     if not azure_endpoint or not azure_key:
-        log.error("corpus.missing_azure_config")
+        log.error("corpus.missing_azure_config", hint="Set VAULT_SECRET_AZURE_OPENAI_* in .env and restart Docker")
         sys.exit(1)
+
+    if not github_token:
+        log.warning("corpus.no_github_token", hint="Set VAULT_SECRET_GITHUB_TOKEN in .env — rate limits will apply")
 
     embed_url = (
         f"{azure_endpoint.rstrip('/')}/openai/deployments/{azure_embedding_deployment}"
         f"/embeddings?api-version={azure_version}"
     )
-
-    # Load classifier training issue numbers to exclude (held-out policy)
-    known_numbers: set[int] = set()
-    for split in ("train", "val", "test"):
-        csv_path = Path(f"data/processed/{split}.csv")
-        if csv_path.exists():
-            import csv
-            with open(csv_path) as f:
-                reader = csv.DictReader(f)
-                for row in reader:
-                    if "number" in row:
-                        known_numbers.add(int(row["number"]))
-    log.info("corpus.excluded_numbers", count=len(known_numbers))
 
     mlflow.set_tracking_uri(os.environ.get("MLFLOW_TRACKING_URI", "http://localhost:5000"))
     mlflow.set_experiment("rag-corpus-ingestion")
@@ -366,9 +439,10 @@ async def main() -> None:
 
         async with httpx.AsyncClient(timeout=30) as http:
             async with engine.connect() as conn:
-                # Part A: issues
-                issues = await fetch_held_out_issues(http, known_numbers, target=600)
-                for issue in issues:
+                # Part A: issues (pre-fetched by scripts/fetch_pandas_issues.py)
+                issues = load_rag_issues(RAG_ISSUES_PATH)
+                log.info("ingest.issues_start", total=len(issues))
+                for i, issue in enumerate(issues):
                     chunks = chunks_from_issue(issue)
                     if not chunks:
                         continue
@@ -389,9 +463,11 @@ async def main() -> None:
                     )
                     num_docs += 1
                     num_chunks += len(chunks)
+                    if (i + 1) % 50 == 0:
+                        log.info("ingest.issues_progress", done=i + 1, total=len(issues), chunks_so_far=num_chunks)
 
                 # Part B: docs
-                docs = await fetch_pandas_docs(http)
+                docs = await fetch_pandas_docs(http, github_token)
                 for doc in docs:
                     chunks = chunks_from_doc(doc)
                     if not chunks:
