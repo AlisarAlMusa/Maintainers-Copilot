@@ -17,3 +17,4 @@ artifacts/model_weights/
 dist/
 build/
 node_modules/
+1-reference/

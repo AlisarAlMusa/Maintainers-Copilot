@@ -9,12 +9,18 @@ services:
     ports:
       - "${API_PORT:-8000}:8000"
     depends_on:
-      - db
-      - redis
-      - minio
-      - vault
-      - model-server
-      - jaeger
+      db:
+        condition: service_healthy
+      redis:
+        condition: service_started
+      minio:
+        condition: service_healthy
+      vault-init:
+        condition: service_completed_successfully
+      model-server:
+        condition: service_started
+      jaeger:
+        condition: service_started
 
   model-server:
     build:
@@ -23,11 +29,17 @@ services:
     env_file:
       - path: .env
         required: false
+    environment:
+      MLFLOW_TRACKING_URI: http://mlflow:5000
+    volumes:
+      - hf-model-cache:/root/.cache/huggingface
     ports:
       - "${MODEL_SERVER_PORT:-8001}:8001"
     depends_on:
-      - vault
-      - jaeger
+      vault-init:
+        condition: service_completed_successfully
+      jaeger:
+        condition: service_started
 
   chatbot:
     build:
@@ -60,11 +72,10 @@ services:
   migrate:
     build:
       context: .
-      dockerfile: backend/Dockerfile
+      dockerfile: docker/migrate/Dockerfile
     env_file:
       - path: .env
         required: false
-    command: ["alembic", "-c", "backend/alembic.ini", "upgrade", "head"]
     depends_on:
       - db
 
@@ -191,6 +202,25 @@ services:
       VAULT_DEV_LISTEN_ADDRESS: "0.0.0.0:8200"
     ports:
       - "8200:8200"
+    healthcheck:
+      test: ["CMD-SHELL", "VAULT_ADDR=http://localhost:8200 vault status > /dev/null 2>&1"]
+      interval: 5s
+      timeout: 5s
+      retries: 10
+      start_period: 5s
+
+  vault-init:
+    image: hashicorp/vault:1.17
+    env_file:
+      - path: .env
+        required: false
+    volumes:
+      - ./scripts/vault_init.sh:/scripts/vault_init.sh:ro
+    command: ["sh", "/scripts/vault_init.sh"]
+    depends_on:
+      vault:
+        condition: service_healthy
+    restart: "no"
 
   jaeger:
     image: jaegertracing/all-in-one:1.57
@@ -205,3 +235,4 @@ volumes:
   postgres-data:
   redis-data:
   minio-data:
+  hf-model-cache:

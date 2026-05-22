@@ -1,0 +1,32 @@
+# Python
+.venv/
+__pycache__/
+*.pyc
+*.pyo
+*.pyd
+.pytest_cache/
+.mypy_cache/
+.ruff_cache/
+*.egg-info/
+
+# Data and artifacts
+data/
+mlruns/
+eval_reports/
+1-reference/
+
+# Git
+.git/
+.gitignore
+
+# Frontend build artifacts
+frontend/widget/node_modules/
+frontend/widget/dist/
+
+# Local env
+.env
+*.local
+
+# Docs
+*.md
+!README.md

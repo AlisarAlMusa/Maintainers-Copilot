@@ -1,218 +1,262 @@
+"""Fetch resolved pandas GitHub issues with maintainer answers for the RAG corpus.
+
+Fetches label-balanced issues across the four canonical classes defined in
+DECISIONS.md:
+  bug      ← Bug, Regression
+  feature  ← Enhancement, Feature, API Design, PDEP
+  docs     ← Docs, Documentation
+  question ← Usage Question, Question
+
+For each class, fetches until TARGET_PER_CLASS issues with maintainer answers
+are collected, then moves to the next class.
+
+Output: data/raw/rag_issues.jsonl
+
+Run:
+    python -m scripts.fetch_pandas_issues [--target-per-class 150]
+"""
+
 from __future__ import annotations
 
 import argparse
+import asyncio
 import json
+import logging
 import os
-import time
-import urllib.error
-import urllib.parse
-import urllib.request
+import sys
 from pathlib import Path
 from typing import Any
 
-from scripts.label_mapping import map_issue_labels
+import httpx
+import structlog
+from dotenv import load_dotenv  # type: ignore[import-untyped]
 
-GITHUB_API = "https://api.github.com"
 REPO = "pandas-dev/pandas"
-CLASS_FETCH_LABELS: dict[str, tuple[str, ...]] = {
-    "bug": ("Bug", "Regression"),
-    "docs": ("Docs", "Documentation"),
-    "feature": (
-        "Enhancement",
-        "Feature",
-        "API Design",
-        "Change Default Keyword/Option Request",
-        "PDEP",
-    ),
-    "question": ("Usage Question", "Question"),
+GITHUB_API = "https://api.github.com"
+MAINTAINER_ASSOCIATIONS = {"OWNER", "MEMBER", "COLLABORATOR"}
+
+# Canonical class → raw GitHub labels to fetch (DECISIONS.md mapping)
+CLASS_LABELS: dict[str, list[str]] = {
+    "bug":      ["Bug", "Regression"],
+    "feature":  ["Enhancement", "Feature", "API Design", "PDEP"],
+    "docs":     ["Docs", "Documentation"],
+    "question": ["Usage Question", "Question"],
 }
-CLASS_TARGETS = ("bug", "docs", "feature", "question")
 
 
-def build_request(url: str, token: str | None) -> urllib.request.Request:
-    headers = {
-        "Accept": "application/vnd.github+json",
-        "User-Agent": "maintainers-copilot-dataset-fetcher",
-    }
+def _configure_logging() -> None:
+    logging.basicConfig(level=logging.INFO, format="%(message)s")
+    structlog.configure(
+        processors=[
+            structlog.contextvars.merge_contextvars,
+            structlog.processors.add_log_level,
+            structlog.processors.TimeStamper(fmt="%H:%M:%S"),
+            structlog.dev.ConsoleRenderer(),
+        ],
+        wrapper_class=structlog.make_filtering_bound_logger(logging.INFO),
+        cache_logger_on_first_use=True,
+    )
+
+
+log = structlog.get_logger(__name__)
+
+
+async def _fetch_github_token(vault_addr: str, vault_token: str) -> str:
+    try:
+        async with httpx.AsyncClient(
+            base_url=vault_addr,
+            headers={"X-Vault-Token": vault_token},
+            timeout=10.0,
+        ) as client:
+            resp = await client.get("/v1/secret/data/maintainers-copilot/github")
+            if resp.status_code == 404:
+                return ""
+            resp.raise_for_status()
+            token = str(resp.json()["data"]["data"].get("github_token", ""))
+            if token:
+                log.info("vault.secret.loaded", path="maintainers-copilot/github")
+            return token
+    except httpx.HTTPError as exc:
+        log.warning("vault.unreachable", error=str(exc))
+        return ""
+
+
+def _github_headers(token: str) -> dict[str, str]:
+    headers = {"Accept": "application/vnd.github+json", "X-GitHub-Api-Version": "2022-11-28"}
     if token:
         headers["Authorization"] = f"Bearer {token}"
-    return urllib.request.Request(url, headers=headers)  # noqa: S310
+    return headers
 
 
-def fetch_json(url: str, token: str | None) -> tuple[Any, dict[str, str]]:
-    request = build_request(url, token)
-    try:
-        with urllib.request.urlopen(request, timeout=30) as response:  # noqa: S310
-            return json.loads(response.read().decode("utf-8")), dict(response.headers)
-    except urllib.error.HTTPError as exc:
-        error_body = exc.read().decode("utf-8", errors="replace")
-        raise RuntimeError(
-            f"GitHub request failed: {exc.code} {exc.reason}\n"
-            f"URL: {url}\n"
-            f"Response: {error_body[:1000]}"
-        ) from exc
-
-
-def normalize_issue(issue: dict[str, Any]) -> dict[str, Any]:
-    labels = [label["name"] for label in issue.get("labels", []) if "name" in label]
-    return {
-        "id": issue["id"],
-        "repo": REPO,
-        "number": issue["number"],
-        "title": issue.get("title") or "",
-        "body": issue.get("body") or "",
-        "labels": labels,
-        "target_label": map_issue_labels(labels),
-        "created_at": issue["created_at"],
-        "closed_at": issue.get("closed_at"),
-        "html_url": issue.get("html_url"),
-        "comments_count": int(issue.get("comments") or 0),
-        "author_association": issue.get("author_association"),
-    }
-
-
-def fetch_issue_page(
-    token: str | None,
+async def _fetch_issues_by_label(
+    client: httpx.AsyncClient,
+    token: str,
+    label: str,
     page: int,
-    source_label: str | None = None,
-) -> tuple[list[dict[str, Any]], bool]:
-    query_params = {
-        "state": "closed",
-        "per_page": 100,
-        "page": page,
-        "sort": "updated",
-        "direction": "desc",
-    }
-    if source_label is not None:
-        query_params["labels"] = source_label
-    query = urllib.parse.urlencode(query_params)
-    url = f"{GITHUB_API}/repos/{REPO}/issues?{query}"
-    batch, headers = fetch_json(url, token)
-    issues = [normalize_issue(item) for item in batch if "pull_request" not in item]
-    has_next = 'rel="next"' in headers.get("Link", "")
-    return issues, has_next
-
-
-def fetch_closed_issues(
-    limit: int,
-    token: str | None,
-    max_pages: int = 30,
-    source_label: str | None = None,
 ) -> list[dict[str, Any]]:
-    issues: list[dict[str, Any]] = []
-    page = 1
-    while len(issues) < limit and page <= max_pages:
-        page_issues, has_next = fetch_issue_page(token=token, page=page, source_label=source_label)
-        if not page_issues:
+    resp = await client.get(
+        f"{GITHUB_API}/repos/{REPO}/issues",
+        params={"state": "closed", "labels": label, "per_page": 100, "page": page,
+                "sort": "updated", "direction": "desc"},
+        headers=_github_headers(token),
+    )
+    if resp.status_code == 403:
+        log.warning("github.rate_limited", label=label, page=page)
+        return []
+    resp.raise_for_status()
+    return [item for item in resp.json() if "pull_request" not in item]
+
+
+async def _fetch_maintainer_answer_and_resolution(
+    client: httpx.AsyncClient,
+    token: str,
+    issue: dict[str, Any],
+) -> tuple[str | None, str | None]:
+    try:
+        resp = await client.get(issue["comments_url"], headers=_github_headers(token))
+        resp.raise_for_status()
+    except httpx.HTTPError:
+        return None, None
+
+    comments = [c for c in resp.json() if c.get("body", "").strip()]
+    if not comments:
+        return None, None
+
+    maintainer_answer = next(
+        (c["body"].strip() for c in comments if c.get("author_association") in MAINTAINER_ASSOCIATIONS),
+        None,
+    )
+    if not maintainer_answer:
+        return None, None
+
+    last_body = comments[-1]["body"].strip()
+    resolution = last_body if last_body != maintainer_answer else None
+    return maintainer_answer, resolution
+
+
+async def fetch_class(
+    client: httpx.AsyncClient,
+    github_token: str,
+    canonical: str,
+    raw_labels: list[str],
+    target: int,
+    exclude_numbers: set[int],
+) -> list[dict[str, Any]]:
+    """Fetch up to `target` issues for one canonical class across all its raw labels."""
+    results: list[dict[str, Any]] = []
+    seen_numbers: set[int] = set()
+
+    for raw_label in raw_labels:
+        if len(results) >= target:
             break
-        for issue in page_issues:
-            issues.append(issue)
-            if len(issues) >= limit:
+        page = 1
+        stall = 0
+        while len(results) < target:
+            issues = await _fetch_issues_by_label(client, github_token, raw_label, page)
+            if not issues:
                 break
-        if not has_next:
-            break
-        page += 1
-        time.sleep(0.2)
-    return issues[:limit]
 
-
-def dedupe_issues(issues: list[dict[str, Any]]) -> list[dict[str, Any]]:
-    seen: set[int] = set()
-    deduped: list[dict[str, Any]] = []
-    for issue in issues:
-        issue_id = int(issue["id"])
-        if issue_id in seen:
-            continue
-        seen.add(issue_id)
-        deduped.append(issue)
-    return deduped
-
-
-def mapped_class_counts(issues: list[dict[str, Any]]) -> dict[str, int]:
-    return {
-        target: sum(1 for issue in issues if issue["target_label"] == target)
-        for target in CLASS_TARGETS
-    }
-
-
-def fetch_balanced_closed_issues(
-    token: str | None,
-    recent_limit: int,
-    target_per_class: int,
-    max_pages_per_source_label: int,
-) -> list[dict[str, Any]]:
-    issues = fetch_closed_issues(limit=recent_limit, token=token, max_pages=10)
-    issues = dedupe_issues(issues)
-    print(f"recent_stream kept={len(issues)} mapped_counts={mapped_class_counts(issues)}")
-
-    for target, source_labels in CLASS_FETCH_LABELS.items():
-        page_by_label = {source_label: 1 for source_label in source_labels}
-        exhausted_labels: set[str] = set()
-        while (
-            mapped_class_counts(issues)[target] < target_per_class
-            and len(exhausted_labels) < len(source_labels)
-        ):
-            for source_label in source_labels:
-                if source_label in exhausted_labels:
+            gained = 0
+            for issue in issues:
+                number = issue["number"]
+                if number in exclude_numbers or number in seen_numbers:
                     continue
-                page = page_by_label[source_label]
-                if page > max_pages_per_source_label:
-                    exhausted_labels.add(source_label)
+                body = (issue.get("body") or "").strip()
+                if not body:
                     continue
 
-                page_issues, has_next = fetch_issue_page(
-                    token=token,
-                    page=page,
-                    source_label=source_label,
+                answer, resolution = await _fetch_maintainer_answer_and_resolution(
+                    client, github_token, issue
                 )
-                before = len(issues)
-                issues = dedupe_issues([*issues, *page_issues])
-                counts = mapped_class_counts(issues)
-                print(
-                    f"label_fetch target={target} source_label={source_label!r} "
-                    f"page={page} page_kept={len(page_issues)} new_unique={len(issues) - before} "
-                    f"mapped_counts={counts}"
-                )
+                if not answer:
+                    continue
 
-                page_by_label[source_label] += 1
-                if not has_next:
-                    exhausted_labels.add(source_label)
-                if counts[target] >= target_per_class:
+                seen_numbers.add(number)
+                results.append({
+                    "number": number,
+                    "title": (issue.get("title") or "").strip(),
+                    "body": body,
+                    "html_url": issue.get("html_url", ""),
+                    "labels": [lbl["name"] for lbl in issue.get("labels", [])],
+                    "canonical_label": canonical,
+                    "created_at": issue.get("created_at"),
+                    "closed_at": issue.get("closed_at"),
+                    "maintainer_answer": answer,
+                    "resolution": resolution,
+                })
+                gained += 1
+                if len(results) >= target:
                     break
-                time.sleep(0.2)
+                await asyncio.sleep(0.05)
 
-        if mapped_class_counts(issues)[target] < target_per_class:
-            print(
-                f"warning: target={target} reached {mapped_class_counts(issues)[target]} "
-                f"mapped examples, below requested {target_per_class}"
+            log.info(
+                "fetch.label_page",
+                canonical=canonical, label=raw_label, page=page,
+                collected=len(results), target=target,
             )
 
-    return dedupe_issues(issues)
+            stall = 0 if gained > 0 else stall + 1
+            if stall >= 3 or not issues:
+                break
+            page += 1
+            await asyncio.sleep(0.3)
+
+    log.info("fetch.class_done", canonical=canonical, collected=len(results), target=target)
+    return results
 
 
-def main() -> None:
-    parser = argparse.ArgumentParser(description="Fetch closed pandas issues for Week 7.")
-    parser.add_argument("--recent-limit", type=int, default=500)
-    parser.add_argument("--target-per-class", type=int, default=500)
-    parser.add_argument("--max-pages-per-source-label", type=int, default=30)
-    parser.add_argument("--output", type=Path, default=Path("data/raw/pandas_issues.jsonl"))
+async def main() -> None:
+    load_dotenv()
+    _configure_logging()
+
+    parser = argparse.ArgumentParser()
+    parser.add_argument("--target-per-class", type=int, default=150)
+    parser.add_argument("--output", type=Path, default=Path("data/raw/rag_issues.jsonl"))
     args = parser.parse_args()
 
-    token = os.environ.get("GITHUB_TOKEN")
-    args.output.parent.mkdir(parents=True, exist_ok=True)
-    issues = fetch_balanced_closed_issues(
-        token=token,
-        recent_limit=args.recent_limit,
-        target_per_class=args.target_per_class,
-        max_pages_per_source_label=args.max_pages_per_source_label,
-    )
-    with args.output.open("w", encoding="utf-8") as handle:
-        for issue in issues:
-            handle.write(json.dumps(issue, ensure_ascii=True) + "\n")
+    vault_addr = os.environ.get("LOCAL_VAULT_ADDR", "http://localhost:8200")
+    vault_token = os.environ.get("VAULT_TOKEN", "dev-root-token")
+    github_token = await _fetch_github_token(vault_addr, vault_token)
+    if not github_token:
+        log.warning("fetch.no_token", hint="Set VAULT_SECRET_GITHUB_TOKEN in .env")
 
-    mapped = sum(1 for issue in issues if issue["target_label"] is not None)
-    print(f"wrote={len(issues)} mapped={mapped} output={args.output}")
+    # Exclude classifier training issues so the RAG corpus has no overlap with them.
+    # This is the exact file used for classifier training — issue numbers are stable.
+    mapped_path = Path("data/raw/pandas_mapped_issues.jsonl")
+    if mapped_path.exists():
+        exclude: set[int] = {
+            json.loads(l)["number"]
+            for l in mapped_path.read_text().splitlines()
+            if l.strip()
+        }
+        log.info("fetch.classifier_exclusion", excluding=len(exclude))
+    else:
+        exclude = set()
+        log.warning("fetch.no_classifier_file", hint="Leakage exclusion skipped — pandas_mapped_issues.jsonl not found")
+
+    all_results: list[dict[str, Any]] = []
+    async with httpx.AsyncClient(timeout=30.0) as client:
+        for canonical, raw_labels in CLASS_LABELS.items():
+            # Exclude numbers already collected in earlier classes too
+            already_seen = {r["number"] for r in all_results}
+            issues = await fetch_class(
+                client, github_token, canonical, raw_labels,
+                target=args.target_per_class,
+                exclude_numbers=exclude | already_seen,
+            )
+            all_results.extend(issues)
+            log.info("fetch.running_total", total=len(all_results))
+
+    args.output.parent.mkdir(parents=True, exist_ok=True)
+    with args.output.open("w", encoding="utf-8") as fh:
+        for issue in all_results:
+            fh.write(json.dumps(issue, ensure_ascii=False) + "\n")
+
+    # Print class balance summary
+    from collections import Counter
+    counts = Counter(r["canonical_label"] for r in all_results)
+    log.info("fetch.done", total=len(all_results), output=str(args.output), balance=dict(counts))
 
 
 if __name__ == "__main__":
-    main()
+    asyncio.run(main())
