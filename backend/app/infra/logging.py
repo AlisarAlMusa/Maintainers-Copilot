@@ -11,11 +11,14 @@ def configure_logging(settings: Settings) -> None:
         logging.getLogger(__name__).warning("structlog is not installed; using stdlib logging")
         return
 
+    from app.infra.span_logger import collect_processor
+
     structlog.configure(
         processors=[
             structlog.contextvars.merge_contextvars,
             structlog.processors.add_log_level,
             structlog.processors.TimeStamper(fmt="iso"),
+            collect_processor,   # capture fully-formed events into per-request buffer
             structlog.processors.JSONRenderer(),
         ],
         wrapper_class=structlog.make_filtering_bound_logger(logging.INFO),

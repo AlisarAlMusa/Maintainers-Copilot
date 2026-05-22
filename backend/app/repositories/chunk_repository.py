@@ -46,6 +46,14 @@ def _build_filter_clause(filters: RetrievalFilters) -> tuple[str, dict]:
         conditions.append("metadata->>'canonical_label' = :filter_canonical_label")
         params["filter_canonical_label"] = filters.canonical_label
 
+    if filters.issue_canonical_label:
+        # Keep docs unconditionally; only filter resolved_issue chunks by label.
+        conditions.append(
+            "(metadata->>'source_type' != 'resolved_issue' "
+            "OR metadata->>'canonical_label' = :filter_issue_canonical_label)"
+        )
+        params["filter_issue_canonical_label"] = filters.issue_canonical_label
+
     where = ("WHERE " + " AND ".join(conditions)) if conditions else ""
     return where, params
 

@@ -252,6 +252,23 @@ class RagService:
 
         final = reranked[: request.top_k]
         documents = await self._build_documents(final, conn)
+
+        log.info(
+            "rag.retrieved_chunks",
+            query_original=request.query,
+            query_rewritten=rewritten,
+            chunks=[
+                {
+                    "rank": i,
+                    "url": c.metadata.source_url,
+                    "label": c.metadata.canonical_label,
+                    "rerank_score": round(c.rerank_score, 4) if c.rerank_score is not None else None,
+                    "fused_score": round(c.fused_score, 4),
+                    "preview": c.content[:200],
+                }
+                for i, c in enumerate(final, 1)
+            ],
+        )
         log.info("rag.hybrid_rewrite_rerank.done", query=request.query, rewritten=rewritten, results=len(final), **latency)
         return RagQueryResponse(
             documents=documents,
