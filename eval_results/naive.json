@@ -1,0 +1,225 @@
+{
+  "pipeline": "naive",
+  "timestamp": 1779496504,
+  "avg": {
+    "faithfulness": 0.6914,
+    "answer_relevancy": 0.7481,
+    "context_recall": 0.6316,
+    "context_precision": 0.876,
+    "false_positive_rate": 1.0,
+    "grounded_queries": 21,
+    "off_topic_queries": 4
+  },
+  "per_query": [
+    {
+      "query_id": 1,
+      "query": "fillna isn't doing anything when I run it on a filtered subset of my DataFrame \u2014 nothing changes",
+      "scores": {
+        "faithfulness": 0.6,
+        "answer_relevancy": 0.5971644819408168,
+        "context_recall": 0.7727272727272727,
+        "context_precision": 0.8874999999778125
+      }
+    },
+    {
+      "query_id": 2,
+      "query": "I keep getting a FutureWarning about incompatible dtype every time I try to create a new boolean column using loc \u2014 what am I doing wrong?",
+      "scores": {
+        "faithfulness": 0.9090909090909091,
+        "answer_relevancy": 0.7168731805058073,
+        "context_recall": 0.7,
+        "context_precision": 0.999999999975
+      }
+    },
+    {
+      "query_id": 3,
+      "query": "pd.NA crashes my code when I use it with and or or but the | and & operators seem to work fine \u2014 why the inconsistency?",
+      "scores": {
+        "faithfulness": 0.45454545454545453,
+        "answer_relevancy": 0.6694752669530861,
+        "context_recall": 0.8,
+        "context_precision": 0.9166666666361111
+      }
+    },
+    {
+      "query_id": 4,
+      "query": "my index name randomly changes after I do a loc operation with another index \u2014 is this a bug?",
+      "scores": {
+        "faithfulness": 0.8333333333333334,
+        "answer_relevancy": 0.6776357975225324,
+        "context_recall": 0.5714285714285714,
+        "context_precision": 0.999999999975
+      }
+    },
+    {
+      "query_id": 5,
+      "query": "after upgrading to pandas 3 my where() call is silently converting pd.NA to float NaN \u2014 how do I preserve NA?",
+      "scores": {
+        "faithfulness": 0.5555555555555556,
+        "answer_relevancy": 0.7311205175957,
+        "context_recall": 1.0,
+        "context_precision": 0.99999999998
+      }
+    },
+    {
+      "query_id": 6,
+      "query": "when I use map with a defaultdict on a categorical Series the NA values are getting replaced with the wrong default \u2014 seems like a bug",
+      "scores": {
+        "faithfulness": 1.0,
+        "answer_relevancy": 0.7707626693529045,
+        "context_recall": 0.4,
+        "context_precision": 0.8666666666377778
+      }
+    },
+    {
+      "query_id": 7,
+      "query": "is there something like a center() method in pandas to see the middle rows of a big DataFrame the way head and tail show the ends?",
+      "scores": {
+        "faithfulness": 1.0,
+        "answer_relevancy": 0.8304334563433956,
+        "context_recall": 0.3333333333333333,
+        "context_precision": 0.99999999995
+      }
+    },
+    {
+      "query_id": 8,
+      "query": "NA times zero should logically be zero but pandas returns NA \u2014 is this intentional?",
+      "scores": {
+        "faithfulness": 0.5,
+        "answer_relevancy": 0.644822265828183,
+        "context_recall": 0.6666666666666666,
+        "context_precision": 0.8041666666465626
+      }
+    },
+    {
+      "query_id": 9,
+      "query": "whats the best way to store an embedding vector (list of floats) in each row of a pandas DataFrame and write it to CSV?",
+      "scores": {
+        "faithfulness": 1.0,
+        "answer_relevancy": 0.9338622997202594,
+        "context_recall": 0.0,
+        "context_precision": 0.0
+      }
+    },
+    {
+      "query_id": 10,
+      "query": "my floats are slightly different after saving to CSV and reading back \u2014 is there a way to preserve full precision?",
+      "scores": {
+        "faithfulness": 0.3333333333333333,
+        "answer_relevancy": 0.8173966847297511,
+        "context_recall": 1.0,
+        "context_precision": 0.99999999998
+      }
+    },
+    {
+      "query_id": 11,
+      "query": "I assigned new values to a categorical column and now it shows as object dtype \u2014 how do I keep it as category?",
+      "scores": {
+        "faithfulness": 0.8333333333333334,
+        "answer_relevancy": 0.8370610779975394,
+        "context_recall": 1.0,
+        "context_precision": 0.8333333332916666
+      }
+    },
+    {
+      "query_id": 12,
+      "query": "sometimes loc returns a Series and sometimes a DataFrame and I can never remember when \u2014 what is the rule?",
+      "scores": {
+        "faithfulness": 0.6153846153846154,
+        "answer_relevancy": 0.6126057164052833,
+        "context_recall": 0.8888888888888888,
+        "context_precision": 0.9166666666361111
+      }
+    },
+    {
+      "query_id": 13,
+      "query": "adding one None value to an integer Series makes the whole thing float, really annoying \u2014 how do I keep integer dtype with nulls?",
+      "scores": {
+        "faithfulness": 0.625,
+        "answer_relevancy": 0.7423132648606384,
+        "context_recall": 1.0,
+        "context_precision": 0.99999999998
+      }
+    },
+    {
+      "query_id": 14,
+      "query": "my groupby apply started throwing a deprecation warning about include_groups after I upgraded pandas \u2014 what changed and what should I do?",
+      "scores": {
+        "faithfulness": 0.36363636363636365,
+        "answer_relevancy": 0.8135805112299206,
+        "context_recall": 0.0,
+        "context_precision": 0.9999999999
+      }
+    },
+    {
+      "query_id": 15,
+      "query": "how do I compute the difference between each row and the previous row inside each group?",
+      "scores": {
+        "faithfulness": 0.3076923076923077,
+        "answer_relevancy": 0.8508144867972912,
+        "context_recall": 0.0,
+        "context_precision": 0.3333333333
+      }
+    },
+    {
+      "query_id": 16,
+      "query": "I am trying to fill each group with its mode using transform but the values I get back are wrong \u2014 what is transform expecting from the function?",
+      "scores": {
+        "faithfulness": 0.38461538461538464,
+        "answer_relevancy": 0.6207663697354197,
+        "context_recall": 0.7142857142857143,
+        "context_precision": 0.99999999998
+      }
+    },
+    {
+      "query_id": 17,
+      "query": "I have a string column with True and False values and when I cast it to bool everything becomes True \u2014 is this a pandas bug?",
+      "scores": {
+        "faithfulness": 0.8,
+        "answer_relevancy": 0.8150069184271459,
+        "context_recall": 0.8333333333333334,
+        "context_precision": 0.99999999998
+      }
+    },
+    {
+      "query_id": 18,
+      "query": "df.values and its shallow copy values return False for identity check \u2014 I expected a view, why is this?",
+      "scores": {
+        "faithfulness": 1.0,
+        "answer_relevancy": 0.6928621979620324,
+        "context_recall": 1.0,
+        "context_precision": 0.99999999998
+      }
+    },
+    {
+      "query_id": 19,
+      "query": "read_csv is not parsing my quoted fields correctly when the file uses pipe as delimiter and has double double-quotes",
+      "scores": {
+        "faithfulness": 0.5714285714285714,
+        "answer_relevancy": 0.7127993018549149,
+        "context_recall": 0.3333333333333333,
+        "context_precision": 0.8874999999778125
+      }
+    },
+    {
+      "query_id": 20,
+      "query": "what is the correct way to convert a string[pyarrow] column to boolean \u2014 astype bool doesn't seem to do it right",
+      "scores": {
+        "faithfulness": 0.8333333333333334,
+        "answer_relevancy": 0.765659646482724,
+        "context_recall": 1.0,
+        "context_precision": 0.99999999998
+      }
+    },
+    {
+      "query_id": 21,
+      "query": "after joining two DataFrames on a MultiIndex my row order changed \u2014 is join supposed to preserve the index order of the left frame?",
+      "scores": {
+        "faithfulness": 1.0,
+        "answer_relevancy": 0.8579718661309589,
+        "context_recall": 0.25,
+        "context_precision": 0.94999999997625
+      }
+    }
+  ]
+}

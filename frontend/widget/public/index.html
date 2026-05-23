@@ -4,9 +4,13 @@
     <meta charset="utf-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1" />
     <title>Maintainer's Copilot Widget</title>
-    <script src="/widget.js" defer></script>
+    <link rel="stylesheet" href="/widget-style.css" />
+    <style>
+      html, body { margin: 0; padding: 0; background: transparent; overflow: hidden; }
+    </style>
   </head>
   <body>
-    <div id="maintainers-copilot-widget"></div>
+    <div id="mc-widget-root"></div>
+    <script type="module" src="/widget-bundle.js"></script>
   </body>
 </html>

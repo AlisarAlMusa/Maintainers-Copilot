@@ -1,0 +1,32 @@
+{
+  "timestamp": 1779494119,
+  "eval_run_id": "c9b2bc82-ae0b-4d2b-9a3f-65eb015300c7",
+  "golden_set_size": 25,
+  "pipelines": {
+    "naive": {
+      "hit_at_5": 0.96,
+      "mrr_at_10": 0.96
+    },
+    "hybrid": {
+      "hit_at_5": 0.96,
+      "mrr_at_10": 0.96
+    },
+    "hybrid_rewrite": {
+      "hit_at_5": 1.0,
+      "mrr_at_10": 0.97
+    },
+    "hybrid_rewrite_rerank": {
+      "hit_at_5": 1.0,
+      "mrr_at_10": 0.98
+    }
+  },
+  "note": "RAGAS metrics (faithfulness, answer_relevancy, context_recall, context_precision) are computed in phase 2 and stored in DB under eval_run_id=c9b2bc82-ae0b-4d2b-9a3f-65eb015300c7. See eval_runs table.",
+  "full_pipeline_ragas": {
+    "faithfulness": 0.744520030234316,
+    "answer_relevancy": 0.755174911973414,
+    "context_recall": 0.4872071050642479,
+    "context_precision": 0.8158068782807776,
+    "false_positive_rate": 1.0,
+    "source": "ragas"
+  }
+}

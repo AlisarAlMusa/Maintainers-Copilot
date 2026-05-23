@@ -36,6 +36,11 @@ async def execute(args: ClassifyArgs, ctx: ToolContext) -> str:
         resp = await ctx.model_server_client.classify(
             ToolClassifyRequest(title=args.title, body=args.body)
         )
+        ctx.artifacts["classification"] = {
+            "label": resp.label,
+            "confidence": resp.confidence,
+            "model_name": resp.model_name,
+        }
         return (
             f"Label: {resp.label} (confidence: {resp.confidence:.2f}, model: {resp.model_name})"
         )

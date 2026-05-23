@@ -11,7 +11,7 @@ from opentelemetry import trace
 from app.infra.span_logger import SpanLogger, init_request
 from sqlalchemy.ext.asyncio import AsyncConnection, AsyncSession
 
-from app.domain.chat import ChatRequest, ChatResponse
+from app.domain.chat import ChatRequest, ChatResponse, RetrievedChunkPreview
 from app.infra.models import UserModel
 from app.infra.redaction import redact
 from app.repositories import conversation_repository, message_repository
@@ -159,9 +159,24 @@ class ChatService:
             if self._span_logger and result.trace_id:
                 await self._span_logger.flush(result.trace_id)
 
+            chunks_raw = context.artifacts.get("retrieved_chunks") or []
+            retrieved_chunks = [
+                RetrievedChunkPreview(
+                    rank=c.get("rank") or (i + 1),
+                    url=c.get("url") or "",
+                    label=c.get("label"),
+                    rerank_score=c.get("rerank_score"),
+                    preview=redact(c.get("preview") or ""),
+                )
+                for i, c in enumerate(chunks_raw)
+            ]
+
             return ChatResponse(
                 conversation_id=conv.id,
                 answer=result.answer,
                 tools_used=result.tools_used,
                 trace_id=result.trace_id,
+                retrieved_chunks=retrieved_chunks,
+                classification=context.artifacts.get("classification"),
+                entities=context.artifacts.get("entities"),
             )

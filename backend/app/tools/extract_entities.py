@@ -34,6 +34,10 @@ async def execute(args: NerArgs, ctx: ToolContext) -> str:
         resp = await ctx.model_server_client.extract_entities(ToolNerRequest(text=args.text))
         if not resp.entities:
             return "No technical entities found."
+        ctx.artifacts["entities"] = [
+            {"text": e.text, "label": e.label, "start": e.start, "end": e.end}
+            for e in resp.entities
+        ]
         lines = [f"- {e.text} ({e.label})" for e in resp.entities]
         return "Entities:\n" + "\n".join(lines)
     except Exception as exc:

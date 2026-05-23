@@ -8,6 +8,15 @@ RUN --mount=type=cache,target=/root/.cache/uv UV_HTTP_TIMEOUT=300 uv sync --only
 
 COPY frontend/streamlit ./frontend/streamlit
 
+# Theme — applied before our custom CSS so Streamlit's defaults don't fight us
+ENV STREAMLIT_THEME_BASE=dark \
+    STREAMLIT_THEME_PRIMARY_COLOR=#2F81F7 \
+    STREAMLIT_THEME_BACKGROUND_COLOR=#0D1117 \
+    STREAMLIT_THEME_SECONDARY_BACKGROUND_COLOR=#161B22 \
+    STREAMLIT_THEME_TEXT_COLOR=#E6EDF3 \
+    STREAMLIT_BROWSER_GATHER_USAGE_STATS=false \
+    STREAMLIT_SERVER_HEADLESS=true
+
 ENV PATH="/srv/app/.venv/bin:$PATH"
 EXPOSE 8501
 
