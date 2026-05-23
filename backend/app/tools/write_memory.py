@@ -38,12 +38,12 @@ class WriteMemoryArgs(BaseModel):
 
 async def execute(args: WriteMemoryArgs, ctx: ToolContext) -> str:
     try:
-        mem = await ctx.memory_service.write_long_term(
+        mem_id = await ctx.memory_service.write_long_term(
             owner_id=ctx.owner_id,
             content=args.content,
-            session=ctx.db_session,
+            conn=ctx.db_conn,
             source_conversation_id=ctx.conversation_id,
         )
-        return f"Memory saved (id: {mem.id})."
+        return f"Memory saved (id: {mem_id})."
     except Exception as exc:
         return f"[tool_error] write_memory failed: {exc}"

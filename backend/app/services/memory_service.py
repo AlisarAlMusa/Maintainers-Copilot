@@ -6,7 +6,6 @@ import structlog
 from sqlalchemy.ext.asyncio import AsyncConnection, AsyncSession
 
 from app.infra.embedding import AsyncEmbeddingClient
-from app.infra.models import MemoryModel
 from app.infra.redaction import redact
 from app.infra.redis import RedisClient
 from app.repositories import memory_repository
@@ -56,11 +55,15 @@ class MemoryService:
         self,
         owner_id: uuid.UUID,
         content: str,
-        session: AsyncSession,
+        conn: AsyncConnection,
         source_conversation_id: uuid.UUID | None = None,
         memory_type: str = "semantic",
-    ) -> MemoryModel:
-        """Redact, embed, and persist a long-term memory. Writes an audit log row."""
+    ) -> uuid.UUID:
+        """Redact, embed, and persist a long-term memory. Writes an audit log row.
+
+        Uses AsyncConnection (same as semantic_search) to avoid asyncpg's
+        ::vector cast conflict that breaks AsyncSession.execute().
+        """
         safe_content = redact(content)
 
         embedding_list: list[float] | None = None
@@ -69,26 +72,16 @@ class MemoryService:
         except Exception as exc:
             log.warning("memory.embed.failed", exc=str(exc))
 
-        mem = await memory_repository.save_memory(
-            session=session,
+        mem_id = await memory_repository.save_memory_raw(
+            conn=conn,
             owner_id=owner_id,
             content=safe_content,
             embedding_list=embedding_list,
             memory_type=memory_type,
             source_conversation_id=source_conversation_id,
         )
-
-        # Audit log: actor, action, target
-        import sqlalchemy as sa
-        await session.execute(
-            sa.text(
-                "INSERT INTO audit_log (actor, action, target) VALUES (:actor, :action, :target)"
-            ),
-            {"actor": str(owner_id), "action": "memory_write", "target": str(mem.id)},
-        )
-
-        log.info("memory.written", memory_id=str(mem.id), owner_id=str(owner_id))
-        return mem
+        log.info("memory.written", memory_id=str(mem_id), owner_id=str(owner_id))
+        return mem_id
 
     async def search_relevant(
         self,

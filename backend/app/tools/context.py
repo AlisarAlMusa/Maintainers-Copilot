@@ -1,8 +1,8 @@
 from __future__ import annotations
 
 import uuid
-from dataclasses import dataclass
-from typing import TYPE_CHECKING
+from dataclasses import dataclass, field
+from typing import TYPE_CHECKING, Any
 
 from opentelemetry import trace
 from sqlalchemy.ext.asyncio import AsyncConnection, AsyncSession
@@ -23,3 +23,6 @@ class ToolContext:
     owner_id: uuid.UUID
     conversation_id: uuid.UUID
     tracer: trace.Tracer
+    # Tools write structured side-channel data here so ChatService can surface it
+    # in the response (retrieved chunks, classifier label, NER entities, etc.).
+    artifacts: dict[str, Any] = field(default_factory=dict)

@@ -131,6 +131,22 @@ async def execute(args: RagArgs, ctx: ToolContext) -> str:
         if not response.documents:
             return "No relevant documents found."
 
+        # Stash structured chunks for the chat client (evidence panel)
+        ctx.artifacts.setdefault("retrieved_chunks", [])
+        ctx.artifacts["retrieved_chunks"].extend(
+            {
+                "rank": doc.rank,
+                "url": doc.source_url,
+                "label": doc.canonical_label,
+                "rerank_score": doc.rerank_score,
+                "preview": (
+                    doc.maintainer_answer or doc.issue_body or doc.doc_content or ""
+                )[:400],
+            }
+            for doc in response.documents
+        )
+        ctx.artifacts["rewritten_query"] = response.rewritten_query
+
         parts: list[str] = []
         if response.rewritten_query and response.rewritten_query != args.query:
             parts.append(f"[Rewritten query: {response.rewritten_query}]")

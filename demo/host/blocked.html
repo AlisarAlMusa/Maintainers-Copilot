@@ -1,0 +1,144 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>Blocked Host — Maintainer's Copilot Demo</title>
+    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&display=swap" rel="stylesheet" />
+    <style>
+      :root {
+        --bg: #0D1117;
+        --surface: #161B22;
+        --border: #30363D;
+        --text: #E6EDF3;
+        --muted: #7D8590;
+        --danger: #F85149;
+      }
+      * { box-sizing: border-box; }
+      body {
+        font-family: 'Inter', -apple-system, sans-serif;
+        background: linear-gradient(180deg, #0A0D12 0%, #0D1117 100%);
+        color: var(--text);
+        margin: 0; min-height: 100vh;
+      }
+      header { padding: 32px 48px; border-bottom: 1px solid var(--border); }
+      .nav {
+        display: flex;
+        justify-content: space-between;
+        align-items: center;
+        max-width: 1100px;
+        margin: 0 auto;
+      }
+      .brand {
+        font-weight: 700;
+        font-size: 18px;
+        background: linear-gradient(135deg, #F85149 0%, #BC8CFF 100%);
+        -webkit-background-clip: text;
+        -webkit-text-fill-color: transparent;
+      }
+      .nav-links a {
+        color: var(--muted);
+        text-decoration: none;
+        margin-left: 24px;
+        font-size: 14px;
+        font-weight: 500;
+      }
+      .nav-links a.active { color: var(--danger); }
+      main { max-width: 1100px; margin: 0 auto; padding: 64px 48px; }
+      h1 {
+        font-size: 48px;
+        line-height: 1.15;
+        margin: 0 0 16px;
+        background: linear-gradient(135deg, #F85149 0%, #BC8CFF 100%);
+        -webkit-background-clip: text;
+        -webkit-text-fill-color: transparent;
+      }
+      .lede {
+        font-size: 18px;
+        line-height: 1.6;
+        color: var(--muted);
+        max-width: 640px;
+        margin-bottom: 32px;
+      }
+      .badge {
+        display: inline-flex;
+        align-items: center;
+        gap: 8px;
+        padding: 6px 14px;
+        border-radius: 999px;
+        background: rgba(248, 81, 73, 0.1);
+        border: 1px solid rgba(248, 81, 73, 0.4);
+        color: var(--danger);
+        font-size: 12px;
+        font-weight: 600;
+        text-transform: uppercase;
+        letter-spacing: 0.05em;
+        margin-bottom: 24px;
+      }
+      .badge::before {
+        content: '';
+        width: 8px; height: 8px;
+        border-radius: 50%;
+        background: var(--danger);
+      }
+      .console-note {
+        margin-top: 32px;
+        background: var(--surface);
+        border: 1px solid var(--border);
+        border-left: 4px solid var(--danger);
+        border-radius: 12px;
+        padding: 20px 24px;
+      }
+      .console-note h3 { margin: 0 0 8px; font-size: 16px; }
+      .console-note code {
+        display: block;
+        background: var(--bg);
+        padding: 12px;
+        border-radius: 6px;
+        font-family: 'JetBrains Mono', monospace;
+        font-size: 12px;
+        color: var(--danger);
+        margin-top: 8px;
+        white-space: pre-wrap;
+      }
+    </style>
+  </head>
+  <body>
+    <header>
+      <div class="nav">
+        <div class="brand">Unknown Origin</div>
+        <nav class="nav-links">
+          <a href="/">Allowed origin ✓</a>
+          <a href="/blocked.html" class="active">Blocked origin ✗</a>
+        </nav>
+      </div>
+    </header>
+
+    <main>
+      <div class="badge">Blocked Origin</div>
+      <h1>403 — Origin not allowed</h1>
+      <p class="lede">
+        This page tries to embed the widget using a deliberately invalid <code>data-widget-id</code>
+        and an Origin that is not in any widget's allowlist. The backend rejects every request
+        with a <code>403 Origin not allowed</code> error.
+      </p>
+
+      <div class="console-note">
+        <h3>Open the browser console</h3>
+        <p style="color:var(--muted); margin:0;">
+          You'll see the widget iframe load, but every API call returns 403. The bubble may render
+          briefly then disappear with an error message — exactly how an unallowed embed should fail.
+        </p>
+        <code>POST /v1/widgets/wid_blocked/chat → 403 PERMISSION_DENIED
+"Origin http://blocked.example is not allowed for this widget."</code>
+      </div>
+    </main>
+
+    <script
+      src="http://localhost:8080/widget-loader.js"
+      data-widget-id="wid_blocked_demo"
+      data-api-base="http://localhost:8000"
+      defer
+    ></script>
+  </body>
+</html>

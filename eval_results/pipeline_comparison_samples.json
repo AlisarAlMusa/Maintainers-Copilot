@@ -1,0 +1,449 @@
+[
+  {
+    "query_id": 1,
+    "query": "fillna isn't doing anything when I run it on a filtered subset of my DataFrame \u2014 nothing changes",
+    "label": "bug",
+    "reference_issue_number": 32203,
+    "pipelines": {
+      "naive": {
+        "chunks": [
+          {
+            "content": "fillna(inplace=True) does not work with columns selected by loc\n\nnot only multiple columns, but also one column.\r\n`df.loc[df.id==123, 'num'].fillna(0, inplace=True)` doesn't work ,\r\nbut `df.loc[df.id==123, 'num'] = 123` works\r\n\r\nwhy not edit the **fillna** function to adapt it  in the future.\r\nIt seems like a bug.\r\n\r\n_Originally posted by @shuiyuejihua in https://github.com/pandas-dev/pandas/issue"
+          },
+          {
+            "content": "Thanks @WenjayDu \r\n\r\nCan confirm this is still present:\r\n```\r\n>>> import numpy as np\r\n>>> import pandas as pd\r\n>>> df = pd.DataFrame({'id': [123], 'num': [np.nan]})\r\n>>> df.loc[df.id==123, 'num'].fillna(0)\r\n0    0.0\r\nName: num, dtype: float64\r\n\r\n>>> df.loc[df.id==123, 'num'].fillna(0, inplace=True)\r\n>>> df\r\n    id  num\r\n0  123  NaN\r\n```\r\n\r\nhowever, this works:\r\n```\r\n>>> df.fillna(0, inplace=True) "
+          },
+          {
+            "content": "BUG: cannot filter an empty DataFrame  by a non-numeric condition\n\n### Pandas version checks\n\n- [X] I have checked that this issue has not already been reported.\n\n- [X] I have confirmed this bug exists on the [latest version](https://pandas.pydata.org/docs/whatsnew/index.html) of pandas.\n\n- [ ] I have confirmed this bug exists on the [main branch](https://pandas.pydata.org/docs/dev/getting_started"
+          },
+          {
+            "content": "BUG: Groupby + Fillna loses the group\n\nHello there and happy new year!\r\n\r\nPerhaps one of the last bugs of 2020... Please consider this example where I fill forward missing values by groups.\r\n```\r\n\r\npd.__version__\r\nOut[33]: '1.2.0'\r\n\r\ndf = pd.DataFrame({'group' : ['a','a','a','b','b'],\r\n                   'time' : [pd.to_datetime('2020-01-01 10:00:00'),\r\n                             pd.to_datetime("
+          },
+          {
+            "content": "BUG: fillna(0) does not fill NaNs for Float64Arrays\n\n- [x] I have checked that this issue has not already been reported.\r\n\r\n- [x] I have confirmed this bug exists on the latest version of pandas.\r\n\r\n---\r\n\r\n#### Code Sample, a copy-pastable example\r\n\r\n```python\r\nf = pandas.DataFrame(data = [[0, 0]], columns = ['A', 'B']).astype('Int64')\r\nf['C'] = f['A'] / f['B']\r\nf.fillna(0)\r\n```\r\n\r\nOutput:\r\n```\r\n\t"
+          }
+        ]
+      },
+      "hybrid": {
+        "chunks": [
+          {
+            "content": "fillna(inplace=True) does not work with columns selected by loc\n\nnot only multiple columns, but also one column.\r\n`df.loc[df.id==123, 'num'].fillna(0, inplace=True)` doesn't work ,\r\nbut `df.loc[df.id==123, 'num'] = 123` works\r\n\r\nwhy not edit the **fillna** function to adapt it  in the future.\r\nIt seems like a bug.\r\n\r\n_Originally posted by @shuiyuejihua in https://github.com/pandas-dev/pandas/issue"
+          },
+          {
+            "content": "Thanks @WenjayDu \r\n\r\nCan confirm this is still present:\r\n```\r\n>>> import numpy as np\r\n>>> import pandas as pd\r\n>>> df = pd.DataFrame({'id': [123], 'num': [np.nan]})\r\n>>> df.loc[df.id==123, 'num'].fillna(0)\r\n0    0.0\r\nName: num, dtype: float64\r\n\r\n>>> df.loc[df.id==123, 'num'].fillna(0, inplace=True)\r\n>>> df\r\n    id  num\r\n0  123  NaN\r\n```\r\n\r\nhowever, this works:\r\n```\r\n>>> df.fillna(0, inplace=True) "
+          },
+          {
+            "content": "BUG: cannot filter an empty DataFrame  by a non-numeric condition\n\n### Pandas version checks\n\n- [X] I have checked that this issue has not already been reported.\n\n- [X] I have confirmed this bug exists on the [latest version](https://pandas.pydata.org/docs/whatsnew/index.html) of pandas.\n\n- [ ] I have confirmed this bug exists on the [main branch](https://pandas.pydata.org/docs/dev/getting_started"
+          },
+          {
+            "content": "BUG: Groupby + Fillna loses the group\n\nHello there and happy new year!\r\n\r\nPerhaps one of the last bugs of 2020... Please consider this example where I fill forward missing values by groups.\r\n```\r\n\r\npd.__version__\r\nOut[33]: '1.2.0'\r\n\r\ndf = pd.DataFrame({'group' : ['a','a','a','b','b'],\r\n                   'time' : [pd.to_datetime('2020-01-01 10:00:00'),\r\n                             pd.to_datetime("
+          },
+          {
+            "content": "BUG: fillna(0) does not fill NaNs for Float64Arrays\n\n- [x] I have checked that this issue has not already been reported.\r\n\r\n- [x] I have confirmed this bug exists on the latest version of pandas.\r\n\r\n---\r\n\r\n#### Code Sample, a copy-pastable example\r\n\r\n```python\r\nf = pandas.DataFrame(data = [[0, 0]], columns = ['A', 'B']).astype('Int64')\r\nf['C'] = f['A'] / f['B']\r\nf.fillna(0)\r\n```\r\n\r\nOutput:\r\n```\r\n\t"
+          }
+        ]
+      },
+      "hybrid_rewrite": {
+        "rewritten_query": "\"fillna not working on filtered DataFrame subset in pandas \u2014 values remain unchanged\"",
+        "chunks": [
+          {
+            "content": "fillna(inplace=True) does not work with columns selected by loc\n\nnot only multiple columns, but also one column.\r\n`df.loc[df.id==123, 'num'].fillna(0, inplace=True)` doesn't work ,\r\nbut `df.loc[df.id==123, 'num'] = 123` works\r\n\r\nwhy not edit the **fillna** function to adapt it  in the future.\r\nIt seems like a bug.\r\n\r\n_Originally posted by @shuiyuejihua in https://github.com/pandas-dev/pandas/issue"
+          },
+          {
+            "content": "BUG: Groupby + Fillna loses the group\n\nHello there and happy new year!\r\n\r\nPerhaps one of the last bugs of 2020... Please consider this example where I fill forward missing values by groups.\r\n```\r\n\r\npd.__version__\r\nOut[33]: '1.2.0'\r\n\r\ndf = pd.DataFrame({'group' : ['a','a','a','b','b'],\r\n                   'time' : [pd.to_datetime('2020-01-01 10:00:00'),\r\n                             pd.to_datetime("
+          },
+          {
+            "content": "Thanks @WenjayDu \r\n\r\nCan confirm this is still present:\r\n```\r\n>>> import numpy as np\r\n>>> import pandas as pd\r\n>>> df = pd.DataFrame({'id': [123], 'num': [np.nan]})\r\n>>> df.loc[df.id==123, 'num'].fillna(0)\r\n0    0.0\r\nName: num, dtype: float64\r\n\r\n>>> df.loc[df.id==123, 'num'].fillna(0, inplace=True)\r\n>>> df\r\n    id  num\r\n0  123  NaN\r\n```\r\n\r\nhowever, this works:\r\n```\r\n>>> df.fillna(0, inplace=True) "
+          },
+          {
+            "content": "BUG: fillna(0) does not fill NaNs for Float64Arrays\n\n- [x] I have checked that this issue has not already been reported.\r\n\r\n- [x] I have confirmed this bug exists on the latest version of pandas.\r\n\r\n---\r\n\r\n#### Code Sample, a copy-pastable example\r\n\r\n```python\r\nf = pandas.DataFrame(data = [[0, 0]], columns = ['A', 'B']).astype('Int64')\r\nf['C'] = f['A'] / f['B']\r\nf.fillna(0)\r\n```\r\n\r\nOutput:\r\n```\r\n\t"
+          },
+          {
+            "content": "`interpolate`, `ffill`, and `bfill` all fill values using values near the given location. With the `method` argument being deprecated, `fillna` does not. It doesn't seem appropriate to have `limit_area` because `fillna` does not work with nearby values."
+          }
+        ]
+      },
+      "hybrid_rewrite_rerank": {
+        "label": "question",
+        "entities": [],
+        "rewritten_query": "fillna not updating values in filtered DataFrame subset \u2014 troubleshooting DataFrame.fillna behavior",
+        "chunks": [
+          {
+            "content": "BUG: Groupby + Fillna loses the group\n\nHello there and happy new year!\r\n\r\nPerhaps one of the last bugs of 2020... Please consider this example where I fill forward missing values by groups.\r\n```\r\n\r\npd.__version__\r\nOut[33]: '1.2.0'\r\n\r\ndf = pd.DataFrame({'group' : ['a','a','a','b','b'],\r\n                   'time' : [pd.to_datetime('2020-01-01 10:00:00'),\r\n                             pd.to_datetime("
+          },
+          {
+            "content": "BUG: fillna(0) does not fill NaNs for Float64Arrays\n\n- [x] I have checked that this issue has not already been reported.\r\n\r\n- [x] I have confirmed this bug exists on the latest version of pandas.\r\n\r\n---\r\n\r\n#### Code Sample, a copy-pastable example\r\n\r\n```python\r\nf = pandas.DataFrame(data = [[0, 0]], columns = ['A', 'B']).astype('Int64')\r\nf['C'] = f['A'] / f['B']\r\nf.fillna(0)\r\n```\r\n\r\nOutput:\r\n```\r\n\t"
+          },
+          {
+            "content": "In pandas, :meth:Series.isna and :meth:Series.notna can be used to filter the rows.\n\n\n   outer_join[outer_join[\"value_x\"].isna()]\n   outer_join[outer_join[\"value_x\"].notna()]\n\npandas provides :ref:a variety of methods to work with missing data . Here are some examples:\n\nDrop rows with missing values\n~~~~~~~~~~~~~~~~~~~~~~~~~~~~~\n\n\n   outer_join.dropna()\n\nForward fill from previous rows\n~~~~~~~~~~~"
+          },
+          {
+            "content": "DEPR: DataFrame.combine propagates nan values\n\nThe documentation for DataFrame.combine claims that the method \"do[es] not propagate NaN values, so if for a (column, time) one frame is missing a value, it will default to the other frame\u2019s value\". However, this does not seem to correspond to the actual behaviour of DataFrame.combine.\n\nSample code:\n\n``` python\n>>> import pandas as pd\n>>> from operato"
+          },
+          {
+            "content": "Thanks @WenjayDu \r\n\r\nCan confirm this is still present:\r\n```\r\n>>> import numpy as np\r\n>>> import pandas as pd\r\n>>> df = pd.DataFrame({'id': [123], 'num': [np.nan]})\r\n>>> df.loc[df.id==123, 'num'].fillna(0)\r\n0    0.0\r\nName: num, dtype: float64\r\n\r\n>>> df.loc[df.id==123, 'num'].fillna(0, inplace=True)\r\n>>> df\r\n    id  num\r\n0  123  NaN\r\n```\r\n\r\nhowever, this works:\r\n```\r\n>>> df.fillna(0, inplace=True) "
+          }
+        ]
+      }
+    }
+  },
+  {
+    "query_id": 2,
+    "query": "I keep getting a FutureWarning about incompatible dtype every time I try to create a new boolean column using loc \u2014 what am I doing wrong?",
+    "label": "bug",
+    "reference_issue_number": 55791,
+    "pipelines": {
+      "naive": {
+        "chunks": [
+          {
+            "content": "BUG: FutureWarning appears when assigning new column through loc\n\n### Pandas version checks\n\n- [X] I have checked that this issue has not already been reported.\n\n- [X] I have confirmed this bug exists on the [latest version](https://pandas.pydata.org/docs/whatsnew/index.html) of pandas.\n\n- [ ] I have confirmed this bug exists on the [main branch](https://pandas.pydata.org/docs/dev/getting_started/"
+          },
+          {
+            "content": "BUG: incompatible dtype when creating bool column with df.at\n\n### Pandas version checks\r\n\r\n- [X] I have checked that this issue has not already been reported.\r\n\r\n- [X] I have confirmed this bug exists on the [latest version](https://pandas.pydata.org/docs/whatsnew/index.html) of pandas.\r\n\r\n- [X] I have confirmed this bug exists on the [main branch](https://pandas.pydata.org/docs/dev/getting_starte"
+          },
+          {
+            "content": "Thanks - indeed, the dtype of the column created here is `object`, not `bool` (as you might have expected):\r\n```python\r\nIn [9]: df = pd.DataFrame({\"a\": [1]})\r\n   ...: df.loc[0, \"b\"] = True\r\n<ipython-input-9-44fb3a4bf8be>:2: FutureWarning: Setting an item of incompatible dtype is deprecated and will raise in a future error of pandas. Value 'True' has dtype incompatible with float64, please explicit"
+          },
+          {
+            "content": "QST: I receive a message from pandas which is \"FutureWarning: PeriodDtype[B] is deprecated and will be removed in a future version. Use a DatetimeIndex with freq='B' instead\"\n\n### Research\r\n\r\n- [X] I have searched the [[pandas] tag](https://stackoverflow.com/questions/tagged/pandas) on StackOverflow for similar questions.\r\n\r\n- [X] I have asked my usage related question on [StackOverflow](https://s"
+          },
+          {
+            "content": "QST: How to solve pandas (2.2.0) \"FutureWarning: Downcasting behavior in `replace` is deprecated\" on a Series?\n\n### Research\n\n- [X] I have searched the [[pandas] tag](https://stackoverflow.com/questions/tagged/pandas) on StackOverflow for similar questions.\n\n- [X] I have asked my usage related question on [StackOverflow](https://stackoverflow.com).\n\n\n### Link to question on StackOverflow\n\nhttps://"
+          }
+        ]
+      },
+      "hybrid": {
+        "chunks": [
+          {
+            "content": "BUG: FutureWarning appears when assigning new column through loc\n\n### Pandas version checks\n\n- [X] I have checked that this issue has not already been reported.\n\n- [X] I have confirmed this bug exists on the [latest version](https://pandas.pydata.org/docs/whatsnew/index.html) of pandas.\n\n- [ ] I have confirmed this bug exists on the [main branch](https://pandas.pydata.org/docs/dev/getting_started/"
+          },
+          {
+            "content": "BUG: incompatible dtype when creating bool column with df.at\n\n### Pandas version checks\r\n\r\n- [X] I have checked that this issue has not already been reported.\r\n\r\n- [X] I have confirmed this bug exists on the [latest version](https://pandas.pydata.org/docs/whatsnew/index.html) of pandas.\r\n\r\n- [X] I have confirmed this bug exists on the [main branch](https://pandas.pydata.org/docs/dev/getting_starte"
+          },
+          {
+            "content": "Thanks - indeed, the dtype of the column created here is `object`, not `bool` (as you might have expected):\r\n```python\r\nIn [9]: df = pd.DataFrame({\"a\": [1]})\r\n   ...: df.loc[0, \"b\"] = True\r\n<ipython-input-9-44fb3a4bf8be>:2: FutureWarning: Setting an item of incompatible dtype is deprecated and will raise in a future error of pandas. Value 'True' has dtype incompatible with float64, please explicit"
+          },
+          {
+            "content": "QST: I receive a message from pandas which is \"FutureWarning: PeriodDtype[B] is deprecated and will be removed in a future version. Use a DatetimeIndex with freq='B' instead\"\n\n### Research\r\n\r\n- [X] I have searched the [[pandas] tag](https://stackoverflow.com/questions/tagged/pandas) on StackOverflow for similar questions.\r\n\r\n- [X] I have asked my usage related question on [StackOverflow](https://s"
+          },
+          {
+            "content": "QST: How to solve pandas (2.2.0) \"FutureWarning: Downcasting behavior in `replace` is deprecated\" on a Series?\n\n### Research\n\n- [X] I have searched the [[pandas] tag](https://stackoverflow.com/questions/tagged/pandas) on StackOverflow for similar questions.\n\n- [X] I have asked my usage related question on [StackOverflow](https://stackoverflow.com).\n\n\n### Link to question on StackOverflow\n\nhttps://"
+          }
+        ]
+      },
+      "hybrid_rewrite": {
+        "rewritten_query": "FutureWarning incompatible dtype when creating boolean column with pandas loc",
+        "chunks": [
+          {
+            "content": "BUG: FutureWarning appears when assigning new column through loc\n\n### Pandas version checks\n\n- [X] I have checked that this issue has not already been reported.\n\n- [X] I have confirmed this bug exists on the [latest version](https://pandas.pydata.org/docs/whatsnew/index.html) of pandas.\n\n- [ ] I have confirmed this bug exists on the [main branch](https://pandas.pydata.org/docs/dev/getting_started/"
+          },
+          {
+            "content": "BUG: incompatible dtype when creating bool column with df.at\n\n### Pandas version checks\r\n\r\n- [X] I have checked that this issue has not already been reported.\r\n\r\n- [X] I have confirmed this bug exists on the [latest version](https://pandas.pydata.org/docs/whatsnew/index.html) of pandas.\r\n\r\n- [X] I have confirmed this bug exists on the [main branch](https://pandas.pydata.org/docs/dev/getting_starte"
+          },
+          {
+            "content": "Thanks - indeed, the dtype of the column created here is `object`, not `bool` (as you might have expected):\r\n```python\r\nIn [9]: df = pd.DataFrame({\"a\": [1]})\r\n   ...: df.loc[0, \"b\"] = True\r\n<ipython-input-9-44fb3a4bf8be>:2: FutureWarning: Setting an item of incompatible dtype is deprecated and will raise in a future error of pandas. Value 'True' has dtype incompatible with float64, please explicit"
+          },
+          {
+            "content": "BUG or DOC: NaNs generated when enlarge DataFrame with loc[:, cols] with a DataFrame RHS\n\n### Pandas version checks\r\n\r\n- [X] I have checked that this issue has not already been reported.\r\n\r\n- [X] I have confirmed this bug exists on the [latest version](https://pandas.pydata.org/docs/whatsnew/index.html) of pandas.\r\n\r\n- [ ] I have confirmed this bug exists on the main branch of pandas.\r\n\r\n\r\n### Rep"
+          },
+          {
+            "content": "> however with .loc it does consider (though i think we may have changed this)\r\n\r\nI thought as well (or at least I seem to remember discussion about this), but is seems `loc` also does full type inference again:\r\n\r\n```\r\nIn [48]: df = pd.DataFrame({'A': [0.1,0.2,0.3]}) \r\n\r\nIn [49]: df.dtypes  \r\nOut[49]: \r\nA    float64\r\ndtype: object\r\n\r\nIn [50]: df.loc[:, 'A'] = 1\r\n\r\nIn [51]: df.dtypes\r\nOut[51]: \r\nA"
+          }
+        ]
+      },
+      "hybrid_rewrite_rerank": {
+        "label": "question",
+        "entities": [
+          "FutureWarning"
+        ],
+        "rewritten_query": "FutureWarning: incompatible dtype when creating boolean column with DataFrame.loc.",
+        "chunks": [
+          {
+            "content": "Thanks - indeed, the dtype of the column created here is `object`, not `bool` (as you might have expected):\r\n```python\r\nIn [9]: df = pd.DataFrame({\"a\": [1]})\r\n   ...: df.loc[0, \"b\"] = True\r\n<ipython-input-9-44fb3a4bf8be>:2: FutureWarning: Setting an item of incompatible dtype is deprecated and will raise in a future error of pandas. Value 'True' has dtype incompatible with float64, please explicit"
+          },
+          {
+            "content": "BUG: FutureWarning appears when assigning new column through loc\n\n### Pandas version checks\n\n- [X] I have checked that this issue has not already been reported.\n\n- [X] I have confirmed this bug exists on the [latest version](https://pandas.pydata.org/docs/whatsnew/index.html) of pandas.\n\n- [ ] I have confirmed this bug exists on the [main branch](https://pandas.pydata.org/docs/dev/getting_started/"
+          },
+          {
+            "content": "BUG: incompatible dtype when creating bool column with df.at\n\n### Pandas version checks\r\n\r\n- [X] I have checked that this issue has not already been reported.\r\n\r\n- [X] I have confirmed this bug exists on the [latest version](https://pandas.pydata.org/docs/whatsnew/index.html) of pandas.\r\n\r\n- [X] I have confirmed this bug exists on the [main branch](https://pandas.pydata.org/docs/dev/getting_starte"
+          },
+          {
+            "content": "replace() involving booleans affects integers and floats equal to 0 and 1\n\n#### Code Sample\r\n\r\n```python\r\nSeries([0, 1, 2, True]).replace({0: 'a', True: 'x', False: 'y'}) \r\n```\r\n\r\nOutput:\r\n\r\n|    | 0   |\r\n|---:|:----|\r\n|  0 | y   |\r\n|  1 | x   |\r\n|  2 | 2   |\r\n|  3 | x   |\r\n\r\n#### Problem description\r\n\r\nI expected zero to be replaced with 'a', and 1 to remain untouched.\r\n\r\n- documentation does not"
+          },
+          {
+            "content": "QST: What is the canonical way to convert a column of type `string[pyarrow]` to boolean within a pandas dataframe?\n\n### Research\n\n- [X] I have searched the [[pandas] tag](https://stackoverflow.com/questions/tagged/pandas) on StackOverflow for similar questions.\n\n- [X] I have asked my usage related question on [StackOverflow](https://stackoverflow.com).\n\n\n### Link to question on StackOverflow\n\nhttp"
+          }
+        ]
+      }
+    }
+  },
+  {
+    "query_id": 3,
+    "query": "pd.NA crashes my code when I use it with and or or but the | and & operators seem to work fine \u2014 why the inconsistency?",
+    "label": "bug",
+    "reference_issue_number": 49828,
+    "pipelines": {
+      "naive": {
+        "chunks": [
+          {
+            "content": "The core of the issue here is related to multiple things:\r\n\r\n1) We currently decided to raise an error when `pd.NA` is evaluated in a boolean context (`bool(pd.NA)`) -> https://github.com/pandas-dev/pandas/issues/38224\r\n2) The `and` and `or` keywords will call `bool(..)` on the left side value, which can thus cause this error to bubble up, and there is no way to override this behaviour. And so you"
+          },
+          {
+            "content": "BUG: or, and and not operators not correctly implemented for pd.NA\n\n### Pandas version checks\r\n\r\n- [X] I have checked that this issue has not already been reported.\r\n\r\n- [X] I have confirmed this bug exists on the [latest version](https://pandas.pydata.org/docs/whatsnew/index.html) of pandas.\r\n\r\n- [X] I have confirmed this bug exists on the main branch of pandas.\r\n\r\nedit: formatting problem\r\n\r\n###"
+          },
+          {
+            "content": "The current behavior is consistent with:\r\n\r\n```python\r\ndf = pd.DataFrame({\"a\": np.nan, \"b\": [True, False]})\r\nprint(df[\"a\"] | df[\"b\"])\r\n# 0    False\r\n# 1    False\r\n# dtype: bool\r\n```\r\n\r\nalthough I'm not certain how intentional this behavior is. The corresponding operation with NumPy raises. Further investigations are welcome!"
+          },
+          {
+            "content": "BUG: 1-element pd.NA boolean arrays are all() but not any()\n\n### Pandas version checks\n\n- [x] I have checked that this issue has not already been reported.\n\n- [x] I have confirmed this bug exists on the [latest version](https://pandas.pydata.org/docs/whatsnew/index.html) of pandas.\n\n- [ ] I have confirmed this bug exists on the [main branch](https://pandas.pydata.org/docs/dev/getting_started/insta"
+          },
+          {
+            "content": "do NAs count as nonzero?"
+          }
+        ]
+      },
+      "hybrid": {
+        "chunks": [
+          {
+            "content": "The core of the issue here is related to multiple things:\r\n\r\n1) We currently decided to raise an error when `pd.NA` is evaluated in a boolean context (`bool(pd.NA)`) -> https://github.com/pandas-dev/pandas/issues/38224\r\n2) The `and` and `or` keywords will call `bool(..)` on the left side value, which can thus cause this error to bubble up, and there is no way to override this behaviour. And so you"
+          },
+          {
+            "content": "BUG: or, and and not operators not correctly implemented for pd.NA\n\n### Pandas version checks\r\n\r\n- [X] I have checked that this issue has not already been reported.\r\n\r\n- [X] I have confirmed this bug exists on the [latest version](https://pandas.pydata.org/docs/whatsnew/index.html) of pandas.\r\n\r\n- [X] I have confirmed this bug exists on the main branch of pandas.\r\n\r\nedit: formatting problem\r\n\r\n###"
+          },
+          {
+            "content": "The current behavior is consistent with:\r\n\r\n```python\r\ndf = pd.DataFrame({\"a\": np.nan, \"b\": [True, False]})\r\nprint(df[\"a\"] | df[\"b\"])\r\n# 0    False\r\n# 1    False\r\n# dtype: bool\r\n```\r\n\r\nalthough I'm not certain how intentional this behavior is. The corresponding operation with NumPy raises. Further investigations are welcome!"
+          },
+          {
+            "content": "BUG: 1-element pd.NA boolean arrays are all() but not any()\n\n### Pandas version checks\n\n- [x] I have checked that this issue has not already been reported.\n\n- [x] I have confirmed this bug exists on the [latest version](https://pandas.pydata.org/docs/whatsnew/index.html) of pandas.\n\n- [ ] I have confirmed this bug exists on the [main branch](https://pandas.pydata.org/docs/dev/getting_started/insta"
+          },
+          {
+            "content": "do NAs count as nonzero?"
+          }
+        ]
+      },
+      "hybrid_rewrite": {
+        "rewritten_query": "pandas NA behavior with logical operators: and/or vs |/& inconsistency",
+        "chunks": [
+          {
+            "content": "The core of the issue here is related to multiple things:\r\n\r\n1) We currently decided to raise an error when `pd.NA` is evaluated in a boolean context (`bool(pd.NA)`) -> https://github.com/pandas-dev/pandas/issues/38224\r\n2) The `and` and `or` keywords will call `bool(..)` on the left side value, which can thus cause this error to bubble up, and there is no way to override this behaviour. And so you"
+          },
+          {
+            "content": "BUG: or, and and not operators not correctly implemented for pd.NA\n\n### Pandas version checks\r\n\r\n- [X] I have checked that this issue has not already been reported.\r\n\r\n- [X] I have confirmed this bug exists on the [latest version](https://pandas.pydata.org/docs/whatsnew/index.html) of pandas.\r\n\r\n- [X] I have confirmed this bug exists on the main branch of pandas.\r\n\r\nedit: formatting problem\r\n\r\n###"
+          },
+          {
+            "content": "The current behavior is consistent with:\r\n\r\n```python\r\ndf = pd.DataFrame({\"a\": np.nan, \"b\": [True, False]})\r\nprint(df[\"a\"] | df[\"b\"])\r\n# 0    False\r\n# 1    False\r\n# dtype: bool\r\n```\r\n\r\nalthough I'm not certain how intentional this behavior is. The corresponding operation with NumPy raises. Further investigations are welcome!"
+          },
+          {
+            "content": "BUG: 1-element pd.NA boolean arrays are all() but not any()\n\n### Pandas version checks\n\n- [x] I have checked that this issue has not already been reported.\n\n- [x] I have confirmed this bug exists on the [latest version](https://pandas.pydata.org/docs/whatsnew/index.html) of pandas.\n\n- [ ] I have confirmed this bug exists on the [main branch](https://pandas.pydata.org/docs/dev/getting_started/insta"
+          },
+          {
+            "content": "BUG: Incorrect logical operation between pandas dataframe and series\n\n### Pandas version checks\r\n\r\n- [X] I have checked that this issue has not already been reported.\r\n\r\n- [x] I have confirmed this bug exists on the [latest version](https://pandas.pydata.org/docs/whatsnew/index.html) of pandas.\r\n\r\n- [X] I have confirmed this bug exists on the [main branch](https://pandas.pydata.org/docs/dev/gettin"
+          }
+        ]
+      },
+      "hybrid_rewrite_rerank": {
+        "label": "question",
+        "entities": [
+          "pd.NA"
+        ],
+        "rewritten_query": "pandas.NA logical inconsistency with and/or vs |/& operators causing code crashes \u2014 explanation needed.",
+        "chunks": [
+          {
+            "content": "The core of the issue here is related to multiple things:\r\n\r\n1) We currently decided to raise an error when `pd.NA` is evaluated in a boolean context (`bool(pd.NA)`) -> https://github.com/pandas-dev/pandas/issues/38224\r\n2) The `and` and `or` keywords will call `bool(..)` on the left side value, which can thus cause this error to bubble up, and there is no way to override this behaviour. And so you"
+          },
+          {
+            "content": "BUG: Dangerous inconsistency: `~` operator changes behavior based on context outside a target.\n\n### Pandas version checks\n\n- [x] I have checked that this issue has not already been reported.\n\n- [x] I have confirmed this bug exists on the [latest version](https://pandas.pydata.org/docs/whatsnew/index.html) of pandas.\n\n- [x] I have confirmed this bug exists on the [main branch](https://pandas.pydata"
+          },
+          {
+            "content": "BUG: or, and and not operators not correctly implemented for pd.NA\n\n### Pandas version checks\r\n\r\n- [X] I have checked that this issue has not already been reported.\r\n\r\n- [X] I have confirmed this bug exists on the [latest version](https://pandas.pydata.org/docs/whatsnew/index.html) of pandas.\r\n\r\n- [X] I have confirmed this bug exists on the main branch of pandas.\r\n\r\nedit: formatting problem\r\n\r\n###"
+          },
+          {
+            "content": "BUG: 1-element pd.NA boolean arrays are all() but not any()\n\n### Pandas version checks\n\n- [x] I have checked that this issue has not already been reported.\n\n- [x] I have confirmed this bug exists on the [latest version](https://pandas.pydata.org/docs/whatsnew/index.html) of pandas.\n\n- [ ] I have confirmed this bug exists on the [main branch](https://pandas.pydata.org/docs/dev/getting_started/insta"
+          },
+          {
+            "content": "DOC: Different behaviour with respect to `Series.all` docs when `NA` values are present\n\n- [x] I have checked that this issue has not already been reported.\r\n\r\n- [x] I have confirmed this bug exists on the latest version of pandas.\r\n\r\n- [ ] (optional) I have confirmed this bug exists on the master branch of pandas.\r\n\r\n---\r\n\r\n**Note**: Please read [this guide](https://matthewrocklin.com/blog/work/2"
+          }
+        ]
+      }
+    }
+  },
+  {
+    "query_id": 4,
+    "query": "my index name randomly changes after I do a loc operation with another index \u2014 is this a bug?",
+    "label": "bug",
+    "reference_issue_number": 17110,
+    "pipelines": {
+      "naive": {
+        "chunks": [
+          {
+            "content": "BUG: Index name changed when using loc[] with an alignable Index.\n\n### Pandas version checks\n\n- [X] I have checked that this issue has not already been reported.\n\n- [X] I have confirmed this bug exists on the [latest version](https://pandas.pydata.org/docs/whatsnew/index.html) of pandas.\n\n- [ ] I have confirmed this bug exists on the [main branch](https://pandas.pydata.org/docs/dev/getting_started"
+          },
+          {
+            "content": "BUG: DataFrame index is renamed when using loc with another index\n\nPandas 0.20.3\r\n\r\n```python\r\nIn [76]: d2 = pd.DataFrame({'x': [1, 2], 'b': [3, 4]}).set_index('x')\r\n\r\nIn [77]: d1 = pd.DataFrame({'a': [1, 2], 'b': [3, 4]}).set_index('a')\r\n\r\nIn [78]: d1.loc[d2.index]\r\nOut[78]: \r\n   b\r\nx   \r\n1  3\r\n2  4\r\n```\r\n\r\nShouldn't the name of the index after using `loc` be `a`, since I just extracted a subset "
+          },
+          {
+            "content": "I suppose it does? I don't know how many people will rely on that, but it does change the index of the result, so subsequent indexing might become invalid. It's of course an inconsistecy/bug, but if it so longstanding .."
+          },
+          {
+            "content": "BUG: Using .loc with DatetimeIndex drops index name\n\n### Pandas version checks\n\n- [X] I have checked that this issue has not already been reported.\n\n- [X] I have confirmed this bug exists on the [latest version](https://pandas.pydata.org/docs/whatsnew/index.html) of pandas.\n\n- [ ] I have confirmed this bug exists on the main branch of pandas.\n\n\n### Reproducible Example\n\n```python\nimport pandas as "
+          },
+          {
+            "content": "BUG: Index.join different sorting behavior in libjoin faspath\n\nIn Index we have a _can_use_libjoin check that determined if we can use the libjoin fastpaths (AFAICT these are just fastpaths and the behavior is supposed to be identical to the non-fastpaths).  There are a few cases where _can_use_libjoin is not strict enough and we end up making copies in order to use the fastpaths, which negates th"
+          }
+        ]
+      },
+      "hybrid": {
+        "chunks": [
+          {
+            "content": "BUG: Index name changed when using loc[] with an alignable Index.\n\n### Pandas version checks\n\n- [X] I have checked that this issue has not already been reported.\n\n- [X] I have confirmed this bug exists on the [latest version](https://pandas.pydata.org/docs/whatsnew/index.html) of pandas.\n\n- [ ] I have confirmed this bug exists on the [main branch](https://pandas.pydata.org/docs/dev/getting_started"
+          },
+          {
+            "content": "BUG: DataFrame index is renamed when using loc with another index\n\nPandas 0.20.3\r\n\r\n```python\r\nIn [76]: d2 = pd.DataFrame({'x': [1, 2], 'b': [3, 4]}).set_index('x')\r\n\r\nIn [77]: d1 = pd.DataFrame({'a': [1, 2], 'b': [3, 4]}).set_index('a')\r\n\r\nIn [78]: d1.loc[d2.index]\r\nOut[78]: \r\n   b\r\nx   \r\n1  3\r\n2  4\r\n```\r\n\r\nShouldn't the name of the index after using `loc` be `a`, since I just extracted a subset "
+          },
+          {
+            "content": "I suppose it does? I don't know how many people will rely on that, but it does change the index of the result, so subsequent indexing might become invalid. It's of course an inconsistecy/bug, but if it so longstanding .."
+          },
+          {
+            "content": "BUG: Using .loc with DatetimeIndex drops index name\n\n### Pandas version checks\n\n- [X] I have checked that this issue has not already been reported.\n\n- [X] I have confirmed this bug exists on the [latest version](https://pandas.pydata.org/docs/whatsnew/index.html) of pandas.\n\n- [ ] I have confirmed this bug exists on the main branch of pandas.\n\n\n### Reproducible Example\n\n```python\nimport pandas as "
+          },
+          {
+            "content": "BUG: Index.join different sorting behavior in libjoin faspath\n\nIn Index we have a _can_use_libjoin check that determined if we can use the libjoin fastpaths (AFAICT these are just fastpaths and the behavior is supposed to be identical to the non-fastpaths).  There are a few cases where _can_use_libjoin is not strict enough and we end up making copies in order to use the fastpaths, which negates th"
+          }
+        ]
+      },
+      "hybrid_rewrite": {
+        "rewritten_query": "\"Index name changes unexpectedly after performing a loc operation with another DataFrame index \u2014 is this a known issue or bug?\"",
+        "chunks": [
+          {
+            "content": "BUG: Index name changed when using loc[] with an alignable Index.\n\n### Pandas version checks\n\n- [X] I have checked that this issue has not already been reported.\n\n- [X] I have confirmed this bug exists on the [latest version](https://pandas.pydata.org/docs/whatsnew/index.html) of pandas.\n\n- [ ] I have confirmed this bug exists on the [main branch](https://pandas.pydata.org/docs/dev/getting_started"
+          },
+          {
+            "content": "BUG: DataFrame index is renamed when using loc with another index\n\nPandas 0.20.3\r\n\r\n```python\r\nIn [76]: d2 = pd.DataFrame({'x': [1, 2], 'b': [3, 4]}).set_index('x')\r\n\r\nIn [77]: d1 = pd.DataFrame({'a': [1, 2], 'b': [3, 4]}).set_index('a')\r\n\r\nIn [78]: d1.loc[d2.index]\r\nOut[78]: \r\n   b\r\nx   \r\n1  3\r\n2  4\r\n```\r\n\r\nShouldn't the name of the index after using `loc` be `a`, since I just extracted a subset "
+          },
+          {
+            "content": "BUG: Using .loc with DatetimeIndex drops index name\n\n### Pandas version checks\n\n- [X] I have checked that this issue has not already been reported.\n\n- [X] I have confirmed this bug exists on the [latest version](https://pandas.pydata.org/docs/whatsnew/index.html) of pandas.\n\n- [ ] I have confirmed this bug exists on the main branch of pandas.\n\n\n### Reproducible Example\n\n```python\nimport pandas as "
+          },
+          {
+            "content": "So the purpose of `.loc` is to find the indices which match with those of the larger object (in this case `DataFrame`), and the returned matches contain the index with which you initially queried the larger object.  That being said, I'm not entirely sure if that applies for the index name.\r\n\r\nOn the one hand, are you showing the values that corresponded the passed in index?  If that's the case, th"
+          },
+          {
+            "content": "BUG: Join() Does NOT Preserve Calling DataFrame Index Orders with Multi-Index\n\n### Pandas version checks\n\n- [X] I have checked that this issue has not already been reported.\n\n- [X] I have confirmed this bug exists on the [latest version](https://pandas.pydata.org/docs/whatsnew/index.html) of pandas.\n\n- [X] I have confirmed this bug exists on the main branch of pandas.\n\n\n### Reproducible Example\n\n`"
+          }
+        ]
+      },
+      "hybrid_rewrite_rerank": {
+        "label": "bug",
+        "entities": [],
+        "rewritten_query": "index_name_change_after_loc_operation_with_another_index_issue_type_bug",
+        "chunks": [
+          {
+            "content": "BUG: DataFrame index is renamed when using loc with another index\n\nPandas 0.20.3\r\n\r\n```python\r\nIn [76]: d2 = pd.DataFrame({'x': [1, 2], 'b': [3, 4]}).set_index('x')\r\n\r\nIn [77]: d1 = pd.DataFrame({'a': [1, 2], 'b': [3, 4]}).set_index('a')\r\n\r\nIn [78]: d1.loc[d2.index]\r\nOut[78]: \r\n   b\r\nx   \r\n1  3\r\n2  4\r\n```\r\n\r\nShouldn't the name of the index after using `loc` be `a`, since I just extracted a subset "
+          },
+          {
+            "content": "BUG: Index name changed when using loc[] with an alignable Index.\n\n### Pandas version checks\n\n- [X] I have checked that this issue has not already been reported.\n\n- [X] I have confirmed this bug exists on the [latest version](https://pandas.pydata.org/docs/whatsnew/index.html) of pandas.\n\n- [ ] I have confirmed this bug exists on the [main branch](https://pandas.pydata.org/docs/dev/getting_started"
+          },
+          {
+            "content": "BUG: Using .loc with DatetimeIndex drops index name\n\n### Pandas version checks\n\n- [X] I have checked that this issue has not already been reported.\n\n- [X] I have confirmed this bug exists on the [latest version](https://pandas.pydata.org/docs/whatsnew/index.html) of pandas.\n\n- [ ] I have confirmed this bug exists on the main branch of pandas.\n\n\n### Reproducible Example\n\n```python\nimport pandas as "
+          },
+          {
+            "content": "BUG: Creating Index name using `names` names argument, doesn't set index name\n\n#### Code Sample, a copy-pastable example if possible\r\n\r\n```python\r\n# This is true\r\ni = pd.Index([], name='a')\r\nassert i.name == 'a'\r\nassert i.names == ('a',)\r\n\r\n# This is false (fails assertion)\r\ni = pd.Index([], names=('a',))\r\nassert i.name == 'a'\r\nassert i.names == ('a',)\r\n```\r\n#### Problem description\r\n\r\nSetting Ind"
+          },
+          {
+            "content": "BUG: Index.where(..., Index) fails on 3.1.0 but works on 3.0.3\n\n### Pandas version checks\n\n- [x] I have checked that this issue has not already been reported.\n\n- [x] I have confirmed this bug exists on the [latest version](https://pandas.pydata.org/docs/whatsnew/index.html) of pandas.\n\n- [x] I have confirmed this bug exists on the [main branch](https://pandas.pydata.org/docs/dev/getting_started/in"
+          }
+        ]
+      }
+    }
+  },
+  {
+    "query_id": 5,
+    "query": "after upgrading to pandas 3 my where() call is silently converting pd.NA to float NaN \u2014 how do I preserve NA?",
+    "label": "bug",
+    "reference_issue_number": 63255,
+    "pipelines": {
+      "naive": {
+        "chunks": [
+          {
+            "content": "BUG: `pd.Series.where` incorrectly casts `<NA>` to float `NaN`\n\n### Pandas version checks\n\n- [x] I have checked that this issue has not already been reported.\n\n- [x] I have confirmed this bug exists on the [latest version](https://pandas.pydata.org/docs/whatsnew/index.html) of pandas.\n\n- [x] I have confirmed this bug exists on the [main branch](https://pandas.pydata.org/docs/dev/getting_started/in"
+          },
+          {
+            "content": "This is due to the new string dtype.\n\nhttps://pandas.pydata.org/docs/dev/user_guide/migration-3-strings.html#the-missing-value-sentinel-is-now-always-nan\n\n```python\nt1 = pd.DataFrame(\n    {\n        'c0': ['aa'],\n        'c1': ['bb']\n    }\n)\nprint(t1.dtypes)\n# c0    str\n# c1    str\n# dtype: object\n```\n\nIf you want `<NA>` as the NA-sentinel, you can opt into the `string` dtype.\n\n```python\nt1 = pd.Da"
+          },
+          {
+            "content": "BUG: numpy_nullable NaNs do not round-trip through CSV\n\n### Pandas version checks\n\n- [x] I have checked that this issue has not already been reported.\n\n- [x] I have confirmed this bug exists on the [latest version](https://pandas.pydata.org/docs/whatsnew/index.html) of pandas.\n\n- [x] I have confirmed this bug exists on the [main branch](https://pandas.pydata.org/docs/dev/getting_started/install.ht"
+          },
+          {
+            "content": "Sorry to necro the thread, I am a learner who has run into some confusion which I believe is linked to this current thread, thread https://github.com/pandas-dev/pandas/issues/42751 and https://github.com/pandas-dev/pandas/issues/25288 . Since google brought me here, I hope my questions and work arounds can help others who encounter this same issue, either using the workaround or finding the correc"
+          },
+          {
+            "content": "BUG: skipna=True operations don't skip NaN in FloatingArrays\n\n### Pandas version checks\r\n\r\n- [X] I have checked that this issue has not already been reported.\r\n\r\n- [X] I have confirmed this bug exists on the [latest version](https://pandas.pydata.org/docs/whatsnew/index.html) of pandas.\r\n\r\n- [X] I have confirmed this bug exists on the [main branch](https://pandas.pydata.org/docs/dev/getting_starte"
+          }
+        ]
+      },
+      "hybrid": {
+        "chunks": [
+          {
+            "content": "BUG: `pd.Series.where` incorrectly casts `<NA>` to float `NaN`\n\n### Pandas version checks\n\n- [x] I have checked that this issue has not already been reported.\n\n- [x] I have confirmed this bug exists on the [latest version](https://pandas.pydata.org/docs/whatsnew/index.html) of pandas.\n\n- [x] I have confirmed this bug exists on the [main branch](https://pandas.pydata.org/docs/dev/getting_started/in"
+          },
+          {
+            "content": "This is due to the new string dtype.\n\nhttps://pandas.pydata.org/docs/dev/user_guide/migration-3-strings.html#the-missing-value-sentinel-is-now-always-nan\n\n```python\nt1 = pd.DataFrame(\n    {\n        'c0': ['aa'],\n        'c1': ['bb']\n    }\n)\nprint(t1.dtypes)\n# c0    str\n# c1    str\n# dtype: object\n```\n\nIf you want `<NA>` as the NA-sentinel, you can opt into the `string` dtype.\n\n```python\nt1 = pd.Da"
+          },
+          {
+            "content": "BUG: numpy_nullable NaNs do not round-trip through CSV\n\n### Pandas version checks\n\n- [x] I have checked that this issue has not already been reported.\n\n- [x] I have confirmed this bug exists on the [latest version](https://pandas.pydata.org/docs/whatsnew/index.html) of pandas.\n\n- [x] I have confirmed this bug exists on the [main branch](https://pandas.pydata.org/docs/dev/getting_started/install.ht"
+          },
+          {
+            "content": "Sorry to necro the thread, I am a learner who has run into some confusion which I believe is linked to this current thread, thread https://github.com/pandas-dev/pandas/issues/42751 and https://github.com/pandas-dev/pandas/issues/25288 . Since google brought me here, I hope my questions and work arounds can help others who encounter this same issue, either using the workaround or finding the correc"
+          },
+          {
+            "content": "BUG: skipna=True operations don't skip NaN in FloatingArrays\n\n### Pandas version checks\r\n\r\n- [X] I have checked that this issue has not already been reported.\r\n\r\n- [X] I have confirmed this bug exists on the [latest version](https://pandas.pydata.org/docs/whatsnew/index.html) of pandas.\r\n\r\n- [X] I have confirmed this bug exists on the [main branch](https://pandas.pydata.org/docs/dev/getting_starte"
+          }
+        ]
+      },
+      "hybrid_rewrite": {
+        "rewritten_query": "pandas 3 where() silently converts pd.NA to float NaN after upgrade \u2014 steps to preserve pd.NA?",
+        "chunks": [
+          {
+            "content": "BUG: `pd.Series.where` incorrectly casts `<NA>` to float `NaN`\n\n### Pandas version checks\n\n- [x] I have checked that this issue has not already been reported.\n\n- [x] I have confirmed this bug exists on the [latest version](https://pandas.pydata.org/docs/whatsnew/index.html) of pandas.\n\n- [x] I have confirmed this bug exists on the [main branch](https://pandas.pydata.org/docs/dev/getting_started/in"
+          },
+          {
+            "content": "This is due to the new string dtype.\n\nhttps://pandas.pydata.org/docs/dev/user_guide/migration-3-strings.html#the-missing-value-sentinel-is-now-always-nan\n\n```python\nt1 = pd.DataFrame(\n    {\n        'c0': ['aa'],\n        'c1': ['bb']\n    }\n)\nprint(t1.dtypes)\n# c0    str\n# c1    str\n# dtype: object\n```\n\nIf you want `<NA>` as the NA-sentinel, you can opt into the `string` dtype.\n\n```python\nt1 = pd.Da"
+          },
+          {
+            "content": "Sorry to necro the thread, I am a learner who has run into some confusion which I believe is linked to this current thread, thread https://github.com/pandas-dev/pandas/issues/42751 and https://github.com/pandas-dev/pandas/issues/25288 . Since google brought me here, I hope my questions and work arounds can help others who encounter this same issue, either using the workaround or finding the correc"
+          },
+          {
+            "content": "BUG: numpy_nullable NaNs do not round-trip through CSV\n\n### Pandas version checks\n\n- [x] I have checked that this issue has not already been reported.\n\n- [x] I have confirmed this bug exists on the [latest version](https://pandas.pydata.org/docs/whatsnew/index.html) of pandas.\n\n- [x] I have confirmed this bug exists on the [main branch](https://pandas.pydata.org/docs/dev/getting_started/install.ht"
+          },
+          {
+            "content": "cc @jbrockmendel @jorisvandenbossche @mroeschke - there is one test that hits this where we check that `NaN` in the float values gives `False` with `pd.isna`:\r\n\r\nhttps://github.com/pandas-dev/pandas/blob/68d9dcab5b543adb3bfe5b83563c61a9b8afae77/pandas/tests/arrays/floating/test_contains.py#L6\r\n\r\nBut it seems unexpected to me to have `float64` and `Float64` act differently here. Can't find a discus"
+          }
+        ]
+      },
+      "hybrid_rewrite_rerank": {
+        "label": "question",
+        "entities": [
+          "where()",
+          "pd.NA"
+        ],
+        "rewritten_query": "pandas 3 where() silently converts pd.NA to float NaN \u2014 how to retain pd.NA in conditional filtering?",
+        "chunks": [
+          {
+            "content": "BUG: Nullable Float64Dtype incorrectly converting NaN to NA when constructed with Arrow array\n\n### Pandas version checks\r\n\r\n- [X] I have checked that this issue has not already been reported.\r\n\r\n- [X] I have confirmed this bug exists on the [latest version](https://pandas.pydata.org/docs/whatsnew/index.html) of pandas.\r\n\r\n- [ ] I have confirmed this bug exists on the [main branch](https://pandas.p"
+          },
+          {
+            "content": "BUG: `pd.Series.where` incorrectly casts `<NA>` to float `NaN`\n\n### Pandas version checks\n\n- [x] I have checked that this issue has not already been reported.\n\n- [x] I have confirmed this bug exists on the [latest version](https://pandas.pydata.org/docs/whatsnew/index.html) of pandas.\n\n- [x] I have confirmed this bug exists on the [main branch](https://pandas.pydata.org/docs/dev/getting_started/in"
+          },
+          {
+            "content": "BUG: skipna=True operations don't skip NaN in FloatingArrays\n\n### Pandas version checks\r\n\r\n- [X] I have checked that this issue has not already been reported.\r\n\r\n- [X] I have confirmed this bug exists on the [latest version](https://pandas.pydata.org/docs/whatsnew/index.html) of pandas.\r\n\r\n- [X] I have confirmed this bug exists on the [main branch](https://pandas.pydata.org/docs/dev/getting_starte"
+          },
+          {
+            "content": "BUG: numpy_nullable NaNs do not round-trip through CSV\n\n### Pandas version checks\n\n- [x] I have checked that this issue has not already been reported.\n\n- [x] I have confirmed this bug exists on the [latest version](https://pandas.pydata.org/docs/whatsnew/index.html) of pandas.\n\n- [x] I have confirmed this bug exists on the [main branch](https://pandas.pydata.org/docs/dev/getting_started/install.ht"
+          },
+          {
+            "content": "BUG: user expected pd.isna to be False for NaNs with Float64Dtype\n\n### Pandas version checks\n\n- [x] I have checked that this issue has not already been reported.\n\n- [x] I have confirmed this bug exists on the [latest version](https://pandas.pydata.org/docs/whatsnew/index.html) of pandas.\n\n- [ ] I have confirmed this bug exists on the [main branch](https://pandas.pydata.org/docs/dev/getting_started"
+          }
+        ]
+      }
+    }
+  }
+]

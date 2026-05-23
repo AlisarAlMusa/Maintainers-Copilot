@@ -46,6 +46,48 @@ async def save_memory(
     return mem
 
 
+async def save_memory_raw(
+    conn: AsyncConnection,
+    owner_id: uuid.UUID,
+    content: str,
+    embedding_list: list[float] | None,
+    memory_type: str = "semantic",
+    source_conversation_id: uuid.UUID | None = None,
+) -> uuid.UUID:
+    """Insert a memory row via raw SQL on AsyncConnection.
+
+    Uses the same connection path as semantic_search to avoid asyncpg's
+    ::vector cast conflict that breaks AsyncSession.execute().
+    """
+    mem_id = uuid.uuid4()
+    await conn.execute(
+        sa.text(
+            "INSERT INTO memory (id, owner_id, content, memory_type, source_conversation_id)"
+            " VALUES (:id, :owner_id, :content, :memory_type, :source_conv)"
+        ),
+        {
+            "id": mem_id,
+            "owner_id": owner_id,
+            "content": content,
+            "memory_type": memory_type,
+            "source_conv": source_conversation_id,
+        },
+    )
+    if embedding_list:
+        vec_lit = _vec_literal(embedding_list)
+        await conn.execute(
+            sa.text(f"UPDATE memory SET embedding = '{vec_lit}'::vector WHERE id = :id"),
+            {"id": mem_id},
+        )
+    await conn.execute(
+        sa.text(
+            "INSERT INTO audit_log (actor, action, target) VALUES (:actor, :action, :target)"
+        ),
+        {"actor": str(owner_id), "action": "memory_write", "target": str(mem_id)},
+    )
+    return mem_id
+
+
 async def list_memories(
     session: AsyncSession,
     owner_id: uuid.UUID,
